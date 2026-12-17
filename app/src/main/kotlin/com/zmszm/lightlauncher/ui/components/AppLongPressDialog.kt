@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -43,12 +42,10 @@ import com.zmszm.lightlauncher.util.loadAppShortcuts
 @Composable
 internal fun AppLongPressDialog(
   app: AppEntry,
-  canUninstall: Boolean,
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
   onDismiss: () -> Unit,
   onAppInfo: () -> Unit,
-  onUninstall: () -> Unit,
 ) {
   val context = LocalContext.current
   var shortcuts by remember(app.packageName) { mutableStateOf<List<AppShortcut>>(emptyList()) }
@@ -119,19 +116,8 @@ internal fun AppLongPressDialog(
         t = t,
         label = "应用信息",
         iconPath = PATH_INFO,
-        destructive = false,
         onClick = onAppInfo,
       )
-      if (canUninstall) {
-        DialogActionRow(
-          d = d,
-          t = t,
-          label = "卸载",
-          iconPath = PATH_DELETE,
-          destructive = true,
-          onClick = onUninstall,
-        )
-      }
     }
   }
 }
@@ -180,11 +166,9 @@ private fun DialogActionRow(
   t: (Float) -> TextUnit,
   label: String,
   iconPath: String,
-  destructive: Boolean,
   onClick: () -> Unit,
 ) {
   val rowShape = RoundedCornerShape(d(18f))
-  val tint = if (destructive) Color(0xFFE5484D) else P.ink
   Row(
     modifier =
       Modifier.fillMaxWidth()
@@ -195,13 +179,13 @@ private fun DialogActionRow(
         .padding(horizontal = d(14f), vertical = d(12f)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    SvgIcon(iconPath, tint, Modifier.size(d(20f)))
+    SvgIcon(iconPath, P.ink, Modifier.size(d(20f)))
     Spacer(Modifier.width(d(12f)))
     Text(
       text = label,
       fontSize = t(14f),
       fontWeight = FontWeight.Medium,
-      color = tint,
+      color = P.ink,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )

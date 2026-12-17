@@ -141,12 +141,10 @@ import com.zmszm.lightlauncher.ui.components.SettingsSheet
 import com.zmszm.lightlauncher.ui.components.ThemeEditorScreen
 import com.zmszm.lightlauncher.ui.components.WeatherLine
 import com.zmszm.lightlauncher.util.isDefaultHome
-import com.zmszm.lightlauncher.util.isRemovableApp
 import com.zmszm.lightlauncher.util.launchApp
 import com.zmszm.lightlauncher.util.openAlarmClock
 import com.zmszm.lightlauncher.util.openAppDetails
 import com.zmszm.lightlauncher.util.openCalendarApp
-import com.zmszm.lightlauncher.util.uninstallApp
 import com.zmszm.lightlauncher.util.openHomeSettings
 import com.zmszm.lightlauncher.util.openWeatherApp
 import com.zmszm.lightlauncher.util.rememberClock
@@ -1048,17 +1046,12 @@ internal fun LauncherScreen(
     contextMenuApp?.let { app ->
       AppLongPressDialog(
         app = app,
-        canUninstall = remember(app.packageName) { isRemovableApp(context, app.packageName) },
         d = d,
         t = t,
         onDismiss = { contextMenuApp = null },
         onAppInfo = {
           contextMenuApp = null
           openAppDetails(context, app.packageName)
-        },
-        onUninstall = {
-          contextMenuApp = null
-          uninstallApp(context, app.packageName)
         },
       )
     }
