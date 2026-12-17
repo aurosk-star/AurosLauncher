@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.zmszm.lightlauncher.data.NotificationGroup
 import kotlinx.coroutines.coroutineScope
@@ -200,7 +199,6 @@ internal fun NotificationStack(
                 darkMode = darkMode,
                 d = d,
                 t = t,
-                onClick = { onExpandChange(true) },
                 onSwipeUp = { onClearGroup(group) },
                 onExpand = { onExpandChange(true) },
                 modifier = Modifier.align(Alignment.TopCenter),
@@ -223,7 +221,6 @@ private fun NotificationLayer(
   darkMode: Boolean,
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
-  onClick: () -> Unit,
   onSwipeUp: () -> Unit,
   onExpand: () -> Unit,
   modifier: Modifier = Modifier,
@@ -277,7 +274,7 @@ private fun NotificationLayer(
         darkMode = darkMode,
         d = d,
         t = t,
-        onClick = onClick,
+        onClick = onExpand,
         onSwipeUp = onSwipeUp,
       )
     } else {

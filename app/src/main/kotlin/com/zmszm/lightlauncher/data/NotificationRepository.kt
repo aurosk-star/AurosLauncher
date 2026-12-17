@@ -47,6 +47,7 @@ internal object NotificationRepository {
     val postTimeMs: Long,
     val contentIntent: android.app.PendingIntent?,
     val flags: Int,
+    val isGroupSummary: Boolean,
   )
 
   private data class RankingInfo(
@@ -86,13 +87,11 @@ internal object NotificationRepository {
   }
 
   fun setAppLookup(apps: List<AppEntry>) {
-    val ctx = appContext
-    val manager = ctx?.packageManager
     appLookup.clear()
     apps.forEach { app ->
       appLookup[app.packageName] = AppMeta(app.label, app.icon)
     }
-    if (manager != null) rebuild()
+    if (appContext != null) rebuild()
   }
 
   fun configure(
@@ -251,7 +250,7 @@ internal object NotificationRepository {
     if (sbn.packageName == ctx.packageName) return false
     val notification = sbn.notification ?: return false
     val flags = notification.flags
-    if (flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
+    val isGroupSummary = flags and Notification.FLAG_GROUP_SUMMARY != 0
     val extras = notification.extras
     val template = try {
       extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
@@ -272,6 +271,7 @@ internal object NotificationRepository {
         postTimeMs = if (sbn.postTime > 0L) sbn.postTime else SystemClock.elapsedRealtime(),
         contentIntent = notification.contentIntent,
         flags = flags,
+        isGroupSummary = isGroupSummary,
       )
     rawByKey[sbn.key] = raw
     val info = readRanking(rankingMap, sbn.key)
@@ -323,7 +323,6 @@ internal object NotificationRepository {
 
   private fun shouldInclude(raw: RawNotification): Boolean {
     if (!enabled) return false
-    if (raw.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
     if (hideOngoing && raw.flags and Notification.FLAG_ONGOING_EVENT != 0) return false
     val ranking = rankingByKey[raw.key]
     if (ranking != null) {
@@ -354,7 +353,11 @@ internal object NotificationRepository {
     val built =
       grouped.entries
         .mapNotNull { (pkg, list) ->
-          val sorted = list.sortedByDescending { it.postTimeMs }
+          // Group summaries are normally redundant with their child notifications, but some apps
+          // (e.g. WeChat on ColorOS) only surface the summary, so keep it as a fallback.
+          val children = list.filter { !it.isGroupSummary }
+          val visibleList = if (children.isNotEmpty()) children else list
+          val sorted = visibleList.sortedByDescending { it.postTimeMs }
           val latest = sorted.firstOrNull() ?: return@mapNotNull null
           val meta = metaFor(pkg)
           NotificationGroup(
