@@ -4,7 +4,7 @@
 
 **一款简洁、低干扰的液态玻璃 Android 主屏幕**
 
-[基本操作](#基本操作) · [主题与个性化](#主题与个性化) · [桌面设置](#桌面设置) · [权限引导](#权限引导) · [常见问题](#常见问题)
+[基本操作](#基本操作) · [主题与个性化](#主题与个性化) · [桌面设置](#桌面设置) · [权限引导](#权限引导) · [常见问题](#常见问题) · [开发指南](#开发指南)
 
 轻桌面是一款基于 Android 原生开发的启动器应用，采用 Material 3 设计语言与液态玻璃视觉效果，将时钟、天气、音乐控制与应用入口整合在简洁的主屏幕中。
 
@@ -99,6 +99,89 @@
 
 **如何降低应用资源占用？**
 液态玻璃渲染与全屏壁纸会占用一定内存。可在「主题编辑器 → 玻璃样式」中选择「纯色」，以降低资源占用。
+
+## 开发指南
+
+### 环境要求
+
+- JDK 17
+- Android SDK Platform 36
+- Android SDK Build-Tools 36
+
+### 调试构建
+
+```bash
+JAVA_HOME="<JDK 17 路径>" ./gradlew :app:assembleDebug
+```
+
+构建产物位于 `app/build/outputs/apk/debug/app-debug.apk`。
+
+### 发布构建
+
+Release 构建启用 R8 代码混淆与资源压缩。签名信息从项目根目录的 `keystore.properties` 读取（该文件已列入 `.gitignore`，不会提交到仓库）：
+
+```properties
+storeFile=keystore/your-release.jks
+storePassword=******
+keyAlias=******
+keyPassword=******
+```
+
+```bash
+JAVA_HOME="<JDK 17 路径>" ./gradlew :app:assembleRelease
+```
+
+### 安装到设备
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+### 技术栈
+
+| 类别 | 选型 |
+| --- | --- |
+| 语言 | Kotlin 2.3.20 |
+| 构建 | AGP 9.0.1，JVM 17 |
+| UI | Jetpack Compose（BOM `2026.03.01`）、Material 3 |
+| 玻璃效果 | `io.github.kyant0:backdrop:1.0.6` |
+| 组件库 | AndroidX Core、Lifecycle、Activity Compose |
+| 网络与数据 | `HttpURLConnection`、`org.json`（无第三方网络库） |
+
+### 源码结构
+
+| 路径 | 内容 |
+| --- | --- |
+| `app/src/main/kotlin/com/zmszm/lightlauncher/MainActivity.kt` | 应用入口，管理主题模式状态 |
+| `config/` | 调色板、氛围主题、玻璃样式与常量 |
+| `data/AppRepository.kt` | 应用列表加载与图标解析 |
+| `data/IconPackRepository.kt` | 图标包动态发现与 `appfilter.xml` 解析 |
+| `data/WallpaperRepository.kt` | 系统壁纸解码与亮度判断 |
+| `data/WeatherRepository.kt` | 天气数据加载、缓存与解析 |
+| `data/MusicRepository.kt` | 媒体会话监听、状态缓存与歌词解析 |
+| `data/MediaListenerService.kt` | 通知监听服务 |
+| `data/ThemeFiles.kt` | 壁纸、字体、图标及主题配置持久化 |
+| `model/` | `AppEntry`、`LoadedWallpaper` 等数据模型 |
+| `ui/LauncherScreen.kt` | 主屏幕布局、手势与页面切换 |
+| `ui/WallpaperLayer.kt` | 壁纸绘制与可读性遮罩 |
+| `ui/components/GlassCapsules.kt` | 液态玻璃音乐卡片与天气行 |
+| `ui/components/AppDrawerSheet.kt` | Canvas 应用抽屉 |
+| `ui/components/AppLongPressDialog.kt` | 应用长按菜单与快捷方式 |
+| `ui/components/ThemeEditorScreen.kt` | 主题编辑器、壁纸裁剪与应用图标选择 |
+| `ui/components/SettingsSheet.kt` | 桌面设置页与性能调试面板 |
+| `ui/components/PermissionGuideScreen.kt` | 权限引导页 |
+| `util/LauncherActions.kt` | 应用启动、闹钟、日历、卸载等 Intent 操作 |
+| `util/AppShortcuts.kt` | 应用快捷方式加载与启动 |
+| `util/PerfStats.kt` | 应用与系统 CPU、内存采样 |
+| `util/Clock.kt` | 时间与日期刷新 |
+
+### 开发注意事项
+
+- 液态玻璃通过 `Modifier.drawBackdrop` 采样 `rememberLayerBackdrop` 捕获的壁纸层；样式参数集中在 `GlassCapsules.kt` 的 `glassParamsFor`。
+- 音乐状态由 `MusicRepository` 通过 `MediaSessionManager` 会话监听与 `MediaController.Callback` 缓存，`snapshot()` 不做高频 Binder 查询；新增播放器能力时优先走回调。
+- 天气接口顺序为 ColorOS 系统 provider（受白名单限制）→ Open-Meteo；修改解析逻辑时需保留未授权/无网络时的缓存回退。
+- 性能面板由 `PerfSampler` 每秒采样 `/proc/self/stat`、`Debug.MemoryInfo` 与 `ActivityManager.MemoryInfo`；`/proc/stat` 在应用 UID 下不可读，系统 CPU 会显示不可用。
+- 主屏幕长按判定依赖 `clockBounds` / `musicBounds`（`boundsInRoot()`），调整组件布局时需保持这两个区域上报正确，以免长按组件误触发设置页。
 
 ## 应用信息
 
