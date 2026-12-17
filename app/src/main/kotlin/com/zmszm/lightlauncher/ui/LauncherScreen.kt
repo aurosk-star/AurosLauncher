@@ -408,11 +408,10 @@ internal fun LauncherScreen(
     }
   }
 
-  // First run: walk through the permissions step by step instead of firing several dialogs at once.
+  // Walk through the permissions step by step instead of firing several dialogs at once.
   LaunchedEffect(Unit) {
-    val seen = prefs.getBoolean("perm_guide_seen", false)
     val missing = !canReadWallpaper || !canLocate || !notificationAccess
-    if (!seen && missing) guideOpen = true
+    if (missing) guideOpen = true
   }
 
   // Keep Back on Home when no sheet is open; sheets handle Back themselves.
@@ -420,8 +419,11 @@ internal fun LauncherScreen(
   BackHandler(enabled = editorOpen) { editorOpen = false }
   BackHandler(enabled = settingsOpen) { settingsOpen = false }
   BackHandler(enabled = guideOpen) {
-    prefs.edit().putBoolean("perm_guide_seen", true).apply()
-    guideOpen = false
+    // The guide cannot be dismissed until every permission step is granted.
+    if (canReadWallpaper && canLocate && notificationAccess) {
+      prefs.edit().putBoolean("perm_guide_seen", true).apply()
+      guideOpen = false
+    }
   }
 
   fun onDefaultClick() {
@@ -875,13 +877,11 @@ internal fun LauncherScreen(
                 onAction = { MusicRepository.openAccessSettings(context) },
               ),
             ),
-          onSkip = {
-            prefs.edit().putBoolean("perm_guide_seen", true).apply()
-            guideOpen = false
-          },
           onFinish = {
-            prefs.edit().putBoolean("perm_guide_seen", true).apply()
-            guideOpen = false
+            if (canReadWallpaper && canLocate && notificationAccess) {
+              prefs.edit().putBoolean("perm_guide_seen", true).apply()
+              guideOpen = false
+            }
           },
         )
       }

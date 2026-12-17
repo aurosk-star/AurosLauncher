@@ -49,10 +49,10 @@ internal fun PermissionGuideScreen(
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
   steps: List<PermissionStep>,
-  onSkip: () -> Unit,
   onFinish: () -> Unit,
 ) {
   val doneCount = steps.count { it.granted }
+  val allGranted = doneCount == steps.size
   Column(
     modifier =
       Modifier.fillMaxSize()
@@ -65,8 +65,6 @@ internal fun PermissionGuideScreen(
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(text = "权限引导", fontSize = t(22f), fontWeight = FontWeight.Bold, color = P.ink)
-      Spacer(Modifier.weight(1f))
-      SheetPill(d, t, "跳过", onSkip)
     }
     Spacer(Modifier.height(d(8f)))
     Text(
@@ -84,8 +82,9 @@ internal fun PermissionGuideScreen(
     SheetAction(
       d = d,
       t = t,
-      label = if (doneCount == steps.size) "完成" else "完成并进入桌面",
+      label = if (allGranted) "完成并进入桌面" else "还需完成 ${steps.size - doneCount} 项授权",
       filled = true,
+      enabled = allGranted,
       onClick = onFinish,
     )
   }

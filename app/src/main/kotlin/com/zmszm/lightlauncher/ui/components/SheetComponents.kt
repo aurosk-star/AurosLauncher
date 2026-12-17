@@ -28,6 +28,7 @@ internal fun SheetAction(
   label: String,
   filled: Boolean,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   onClick: () -> Unit,
 ) {
   val shape = RoundedCornerShape(d(22f))
@@ -37,16 +38,16 @@ internal fun SheetAction(
         .fillMaxWidth()
         .height(d(44f))
         .clip(shape)
-        .background(if (filled) P.filledBg else P.actionBg)
-        .border(1.dp, if (filled) Color.Transparent else P.actionBorder, shape)
-        .clickable { onClick() },
+        .background(if (enabled && filled) P.filledBg else P.actionBg)
+        .border(1.dp, if (enabled && filled) Color.Transparent else P.actionBorder, shape)
+        .clickable(enabled = enabled) { onClick() },
     contentAlignment = Alignment.Center,
   ) {
     Text(
       text = label,
       fontSize = t(13f),
       fontWeight = FontWeight.Medium,
-      color = if (filled) P.filledFg else P.ink,
+      color = if (!enabled) P.subInk else if (filled) P.filledFg else P.ink,
       maxLines = 1,
     )
   }
