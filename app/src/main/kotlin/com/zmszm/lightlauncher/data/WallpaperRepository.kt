@@ -4,7 +4,11 @@ import android.Manifest
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Environment
+import android.provider.Settings
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
@@ -38,7 +42,34 @@ internal fun isLegacyStorageGranted(context: Context): Boolean =
 internal fun needsLegacyStoragePermission(context: Context): Boolean =
   Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isLegacyStorageGranted(context)
 
+internal fun isAllFilesAccessGranted(context: Context): Boolean =
+  try {
+    Environment.isExternalStorageManager()
+  } catch (_: Exception) {
+    false
+  }
+
+internal fun openAllFilesAccessSettings(context: Context) {
+  try {
+    context.startActivity(
+      Intent(
+          Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+          Uri.parse("package:${context.packageName}"),
+        )
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+  } catch (_: Exception) {
+    try {
+      context.startActivity(
+        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+    } catch (_: Exception) {}
+  }
+}
+
 internal fun hasWallpaperPermission(context: Context): Boolean {
+  if (isAllFilesAccessGranted(context)) return true
   val perms =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       arrayOf(Manifest.permission.READ_MEDIA_IMAGES, LEGACY_STORAGE_PERMISSION)

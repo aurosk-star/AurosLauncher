@@ -151,16 +151,16 @@ private fun PermissionStepCard(d: (Float) -> Dp, t: (Float) -> TextUnit, step: P
         filled = true,
         onClick = step.onAction,
       )
-      if (step.secondaryLabel != null && step.onSecondary != null) {
-        Spacer(Modifier.height(d(6f)))
-        SheetAction(
-          d = d,
-          t = t,
-          label = step.secondaryLabel,
-          filled = false,
-          onClick = step.onSecondary,
-        )
-      }
+    }
+    if (step.secondaryLabel != null && step.onSecondary != null) {
+      Spacer(Modifier.height(d(8f)))
+      SheetAction(
+        d = d,
+        t = t,
+        label = step.secondaryLabel,
+        filled = step.granted,
+        onClick = step.onSecondary,
+      )
     }
   }
 }

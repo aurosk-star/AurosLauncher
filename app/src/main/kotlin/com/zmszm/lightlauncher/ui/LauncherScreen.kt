@@ -118,8 +118,10 @@ import com.zmszm.lightlauncher.data.locationPermission
 import com.zmszm.lightlauncher.data.readCachedWeather
 import com.zmszm.lightlauncher.data.saveCachedWeather
 import com.zmszm.lightlauncher.data.LEGACY_STORAGE_PERMISSION
+import com.zmszm.lightlauncher.data.isAllFilesAccessGranted
 import com.zmszm.lightlauncher.data.isLegacyStorageGranted
 import com.zmszm.lightlauncher.data.needsLegacyStoragePermission
+import com.zmszm.lightlauncher.data.openAllFilesAccessSettings
 import com.zmszm.lightlauncher.data.wallpaperPermissions
 import com.zmszm.lightlauncher.model.AppEntry
 import com.zmszm.lightlauncher.model.LoadedWallpaper
@@ -216,6 +218,7 @@ internal fun LauncherScreen(
   var wallpaperTick by remember { mutableIntStateOf(0) }
   var canReadWallpaper by remember { mutableStateOf(hasWallpaperPermission(context)) }
   var legacyStorageGranted by remember { mutableStateOf(isLegacyStorageGranted(context)) }
+  var allFilesAccessGranted by remember { mutableStateOf(isAllFilesAccessGranted(context)) }
   var weather by remember { mutableStateOf(readCachedWeather(prefs)) }
   var weatherTick by remember { mutableIntStateOf(0) }
   var canLocate by remember { mutableStateOf(hasLocationPermission(context)) }
@@ -301,6 +304,7 @@ internal fun LauncherScreen(
           isDefault = isDefaultHome(context)
           canReadWallpaper = hasWallpaperPermission(context)
           legacyStorageGranted = isLegacyStorageGranted(context)
+          allFilesAccessGranted = isAllFilesAccessGranted(context)
           canLocate = hasLocationPermission(context)
           notificationAccess = MusicRepository.hasAccess(context)
           reloadThemePrefs()
@@ -424,6 +428,7 @@ internal fun LauncherScreen(
     if (guideOpen) {
       canReadWallpaper = hasWallpaperPermission(context)
       legacyStorageGranted = isLegacyStorageGranted(context)
+      allFilesAccessGranted = isAllFilesAccessGranted(context)
       canLocate = hasLocationPermission(context)
       notificationAccess = MusicRepository.hasAccess(context)
     }
@@ -851,8 +856,8 @@ internal fun LauncherScreen(
                 title = "壁纸与照片权限",
                 description =
                   when {
-                    legacyStorageGranted ->
-                      "已获得存储权限，可读取系统壁纸，玻璃卡片使用真实壁纸模糊与折射采样。"
+                    legacyStorageGranted || allFilesAccessGranted ->
+                      "已获得壁纸读取权限，可读取系统壁纸，玻璃卡片使用真实壁纸模糊与折射采样。"
                     canReadWallpaper ->
                       "当前为壁纸主色调回退：Android 13+ 系统未授予存储权限（READ_EXTERNAL_STORAGE），无法读取壁纸像素。"
                     else -> "用于读取系统壁纸并给液态玻璃卡片采样；未授权时玻璃会使用壁纸主色调回退。"
@@ -865,20 +870,16 @@ internal fun LauncherScreen(
                   } catch (_: Exception) {}
                 },
                 note =
-                  if (!legacyStorageGranted) {
-                    "若系统不弹存储权限窗口，可通过 ADB/root 授予 READ_EXTERNAL_STORAGE；授予后返回桌面会自动刷新为真实壁纸模糊。"
+                  if (!legacyStorageGranted && !allFilesAccessGranted) {
+                    "Android 13+ 若系统未弹出存储权限窗口，可点击下方「开启所有文件访问权限」；开启后返回桌面会自动刷新为真实壁纸模糊。"
                   } else {
                     null
                   },
                 secondaryLabel =
-                  if (needsLegacyStoragePermission(context)) "申请存储权限（READ_EXTERNAL_STORAGE）" else null,
+                  if (!legacyStorageGranted && !allFilesAccessGranted) "开启所有文件访问权限（真实壁纸模糊）" else null,
                 onSecondary =
-                  if (needsLegacyStoragePermission(context)) {
-                    {
-                      try {
-                        requestLegacyStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
-                      } catch (_: Exception) {}
-                    }
+                  if (!legacyStorageGranted && !allFilesAccessGranted) {
+                    { openAllFilesAccessSettings(context) }
                   } else {
                     null
                   },
