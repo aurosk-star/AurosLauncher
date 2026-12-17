@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.zmszm.lightlauncher.ui.components
 
 import androidx.compose.animation.AnimatedContent
@@ -21,9 +23,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -152,17 +153,38 @@ internal fun NotificationStack(
                     }
                 entries.map { entry -> group to entry }
               }
-          val scrollable = expandedRows.size > 5
-          val scrollState = rememberScrollState()
-          Column(
-            modifier =
-              Modifier.width(d(CARD_W))
-                .heightIn(max = d(46f * 5 + 8f * 4))
-                .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier),
-            verticalArrangement = Arrangement.spacedBy(d(8f)),
-          ) {
-            expandedRows.forEach { (group, entry) ->
-              key(group.packageName, entry.key, entry.whenMs, entry.summary) {
+          val scrollable = expandedRows.size > 4
+          if (scrollable) {
+            LazyColumn(
+              modifier =
+                Modifier.width(d(CARD_W))
+                  .height(d(46f * 4 + 8f * 3)),
+              verticalArrangement = Arrangement.spacedBy(d(8f)),
+            ) {
+              val (pinnedGroup, pinnedEntry) = expandedRows.first()
+              stickyHeader(key = "pinned-${pinnedGroup.packageName}-${pinnedEntry.key}-${pinnedEntry.whenMs}") {
+                val rowGroup =
+                  pinnedGroup.copy(
+                    latestSummary = pinnedEntry.summary,
+                    latestKey = pinnedEntry.key,
+                    latestWhenMs = pinnedEntry.whenMs,
+                  )
+                InteractiveNotificationCapsule(
+                  group = rowGroup,
+                  backdrop = backdrop,
+                  material = material,
+                  darkMode = darkMode,
+                  d = d,
+                  t = t,
+                  onClick = { onOpen(rowGroup) },
+                  onSwipeUp = { onClearGroup(pinnedGroup) },
+                  swipeUpEnabled = false,
+                )
+              }
+              items(
+                items = expandedRows.drop(1),
+                key = { (group, entry) -> "${group.packageName}-${entry.key}-${entry.whenMs}-${entry.summary}" },
+              ) { (group, entry) ->
                 val rowGroup =
                   group.copy(latestSummary = entry.summary, latestKey = entry.key, latestWhenMs = entry.whenMs)
                 InteractiveNotificationCapsule(
@@ -174,8 +196,28 @@ internal fun NotificationStack(
                   t = t,
                   onClick = { onOpen(rowGroup) },
                   onSwipeUp = { onClearGroup(group) },
-                  swipeUpEnabled = !scrollable,
+                  swipeUpEnabled = false,
                 )
+              }
+            }
+          } else {
+            Column(verticalArrangement = Arrangement.spacedBy(d(8f))) {
+              expandedRows.forEach { (group, entry) ->
+                key(group.packageName, entry.key, entry.whenMs, entry.summary) {
+                  val rowGroup =
+                    group.copy(latestSummary = entry.summary, latestKey = entry.key, latestWhenMs = entry.whenMs)
+                  InteractiveNotificationCapsule(
+                    group = rowGroup,
+                    backdrop = backdrop,
+                    material = material,
+                    darkMode = darkMode,
+                    d = d,
+                    t = t,
+                    onClick = { onOpen(rowGroup) },
+                    onSwipeUp = { onClearGroup(group) },
+                    swipeUpEnabled = true,
+                  )
+                }
               }
             }
           }
