@@ -93,7 +93,6 @@ internal fun uninstallApp(context: Context, packageName: String) {
   val ok =
     context.startFirst(
       Intent(Intent.ACTION_DELETE, uri),
-      Intent(Intent.ACTION_UNINSTALL_PACKAGE, uri),
       Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri),
     )
   if (!ok) context.toast("无法打开卸载页面")
