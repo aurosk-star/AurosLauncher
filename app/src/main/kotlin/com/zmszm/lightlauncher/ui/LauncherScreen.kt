@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -127,8 +128,11 @@ import com.zmszm.lightlauncher.model.AppEntry
 import com.zmszm.lightlauncher.model.LoadedWallpaper
 import com.zmszm.lightlauncher.ui.components.AppDrawerSheet
 import com.zmszm.lightlauncher.ui.components.AppLongPressDialog
+import com.zmszm.lightlauncher.ui.components.DockSlot
 import com.zmszm.lightlauncher.ui.components.GlassActionCluster
 import com.zmszm.lightlauncher.ui.components.GlassParams
+import com.zmszm.lightlauncher.ui.components.HomeDock
+import com.zmszm.lightlauncher.ui.components.LucideIcons
 import com.zmszm.lightlauncher.ui.components.glassParamsFor
 import com.zmszm.lightlauncher.ui.components.PermissionGuideScreen
 import com.zmszm.lightlauncher.ui.components.PermissionStep
@@ -191,6 +195,29 @@ internal fun LauncherScreen(
   var settingsOpen by remember { mutableStateOf(false) }
   var clockBounds by remember { mutableStateOf<Rect?>(null) }
   var musicBounds by remember { mutableStateOf<Rect?>(null) }
+  var dockPackages by remember {
+    mutableStateOf(parseDockPackages(prefs.getString("dock_packages", "")))
+  }
+  var dockIcons by remember { mutableStateOf(parseDockIcons(prefs.getString("dock_icons", ""))) }
+  var aiPackage by remember {
+    mutableStateOf(prefs.getString("dock_ai_package", "")?.takeIf { it.isNotBlank() })
+  }
+  var aiPickerAutoOpen by remember { mutableStateOf(false) }
+  var dockConfigured by remember { mutableStateOf(prefs.contains("dock_packages")) }
+  val dockSlots =
+    remember(allApps, dockPackages, dockIcons) {
+      dockPackages
+        .mapNotNull { pkg ->
+          val app = allApps.firstOrNull { it.packageName == pkg } ?: return@mapNotNull null
+          val override = dockIcons[pkg]?.takeIf { LucideIcons.has(context, it) }
+          DockSlot(app, override ?: LucideIcons.autoIconFor(app))
+        }
+        .take(4)
+    }
+  val aiApp =
+    remember(allApps, aiPackage) {
+      aiPackage?.let { pkg -> allApps.firstOrNull { it.packageName == pkg } }
+    }
 
   var wallpaperMode by remember {
     mutableStateOf(prefs.getString("wallpaper_mode", MODE_NATIVE) ?: MODE_NATIVE)
@@ -347,6 +374,64 @@ internal fun LauncherScreen(
   }
 
   LaunchedEffect(refreshTick) { allApps = loadApps(context) }
+
+  // Initialize the first-screen dock with common apps on first run, and drop uninstalled apps.
+  LaunchedEffect(allApps) {
+    if (allApps.isEmpty()) return@LaunchedEffect
+    var packages = dockPackages
+    if (!dockConfigured) {
+      packages = defaultDockPackages(allApps)
+      dockPackages = packages
+      prefs.edit().putString("dock_packages", packages.joinToString(",")).apply()
+      dockConfigured = true
+    } else {
+      val valid = packages.filter { pkg -> allApps.any { it.packageName == pkg } }
+      if (valid != packages) {
+        packages = valid
+        dockPackages = valid
+        prefs.edit().putString("dock_packages", valid.joinToString(",")).apply()
+      }
+    }
+    val validIcons = dockIcons.filterKeys { pkg -> pkg in packages }
+    if (validIcons != dockIcons) {
+      dockIcons = validIcons
+      prefs.edit().putString("dock_icons", encodeDockIcons(validIcons)).apply()
+    }
+    if (!prefs.contains("dock_ai_package")) {
+      val auto = detectDefaultAiApp(allApps)
+      aiPackage = auto?.packageName
+      prefs.edit().putString("dock_ai_package", auto?.packageName ?: "").apply()
+    } else {
+      val cur = aiPackage
+      if (cur != null && allApps.none { it.packageName == cur }) {
+        aiPackage = null
+        prefs.edit().putString("dock_ai_package", "").apply()
+      }
+    }
+  }
+
+  fun updateDockPackages(list: List<String>) {
+    val clean = list.distinct().take(4)
+    dockPackages = clean
+    dockConfigured = true
+    prefs.edit().putString("dock_packages", clean.joinToString(",")).apply()
+    val keptIcons = dockIcons.filterKeys { it in clean }
+    if (keptIcons != dockIcons) {
+      dockIcons = keptIcons
+      prefs.edit().putString("dock_icons", encodeDockIcons(keptIcons)).apply()
+    }
+  }
+
+  fun updateDockIcon(pkg: String, iconKey: String) {
+    val updated = dockIcons + (pkg to iconKey)
+    dockIcons = updated
+    prefs.edit().putString("dock_icons", encodeDockIcons(updated)).apply()
+  }
+
+  fun updateAiPackage(pkg: String?) {
+    aiPackage = pkg
+    prefs.edit().putString("dock_ai_package", pkg ?: "").apply()
+  }
 
   // Dynamically discover installed icon packs (Niagara / ADW / GO / Nova style).
   LaunchedEffect(Unit) { iconPacks = discoverIconPacks(context) }
@@ -531,6 +616,7 @@ internal fun LauncherScreen(
     val screenHpx = with(density) { maxHeight.toPx() }
     val statusTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
     val navBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
+    val dockReserveDp = 82f
 
     // Clock block snaps: 4 equal vertical bands × left / center / right columns.
     fun snapClockToGrid() {
@@ -542,7 +628,7 @@ internal fun LauncherScreen(
       val curTop = defaultTop + clockOffset.y * unit
       val marginPx = 28f * unit
       val usableTop = statusTopPx
-      val usableBottom = max(usableTop + 1f, screenHpx - navBottomPx - 98f * unit)
+      val usableBottom = max(usableTop + 1f, screenHpx - navBottomPx - (98f + dockReserveDp) * unit)
       val band = (usableBottom - usableTop) / 5f
       val centerY = curTop + clockSize.height / 2f
       val row = ((centerY - usableTop) / band).toInt().coerceIn(0, 4)
@@ -654,7 +740,8 @@ internal fun LauncherScreen(
                   val curX = defaultLeft + clockOffset.x * unit
                   val curY = defaultTop + clockOffset.y * unit
                   val maxX = max(0f, screenWpx - clockSize.width)
-                  val maxY = max(statusTopPx, screenHpx - navBottomPx - clockSize.height)
+                  val maxY =
+                    max(statusTopPx, screenHpx - navBottomPx - dockReserveDp * unit - clockSize.height)
                   val nx = (curX + dragAmount.x).coerceIn(0f, maxX)
                   val ny = (curY + dragAmount.y).coerceIn(statusTopPx, maxY)
                   clockOffset = Offset((nx - defaultLeft) / unit, (ny - defaultTop) / unit)
@@ -737,6 +824,39 @@ internal fun LauncherScreen(
           if (!dragging) suppressSwipeUntil = SystemClock.uptimeMillis() + 250
         },
         onMusicBoundsChange = { musicBounds = it },
+        bottomReserveDp = dockReserveDp,
+      )
+
+      HomeDock(
+        slots = dockSlots,
+        backdrop = backdrop,
+        material = glassMaterial,
+        darkMode = darkMode,
+        d = d,
+        t = t,
+        onLaunch = { launchApp(context, it) },
+        onLongClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          contextMenuApp = it
+        },
+        onAiClick = {
+          val target = aiApp
+          if (target != null) {
+            launchApp(context, target)
+          } else {
+            aiPickerAutoOpen = true
+            settingsOpen = true
+          }
+        },
+        onAiLongClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          settingsOpen = true
+        },
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .navigationBarsPadding()
+            .padding(horizontal = d(18f))
+            .padding(bottom = d(10f)),
       )
 
       if (sheetPage != 0) {
@@ -842,6 +962,15 @@ internal fun LauncherScreen(
           onDefaultClick = ::onDefaultClick,
           onSystemSettings = { openHomeSettings(context) },
           onClose = { settingsOpen = false },
+          apps = allApps,
+          dockPackages = dockPackages,
+          onDockPackagesChange = ::updateDockPackages,
+          dockIcons = dockIcons,
+          onDockIconChange = ::updateDockIcon,
+          aiPackage = aiPackage,
+          onAiPackageChange = ::updateAiPackage,
+          startAiPicker = aiPickerAutoOpen,
+          onAiPickerConsumed = { aiPickerAutoOpen = false },
         )
       }
 
@@ -934,4 +1063,107 @@ internal fun LauncherScreen(
     }
   }
   }
+}
+
+private fun parseDockPackages(raw: String?): List<String> =
+  raw?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(4) ?: emptyList()
+
+private fun parseDockIcons(raw: String?): Map<String, String> {
+  if (raw.isNullOrBlank()) return emptyMap()
+  val out = LinkedHashMap<String, String>()
+  raw.split(';').forEach { entry ->
+    val idx = entry.indexOf('=')
+    if (idx > 0) {
+      val pkg = entry.substring(0, idx).trim()
+      val icon = entry.substring(idx + 1).trim()
+      if (pkg.isNotEmpty() && icon.isNotEmpty()) out[pkg] = icon
+    }
+  }
+  return out
+}
+
+private fun encodeDockIcons(map: Map<String, String>): String =
+  map.entries.joinToString(";") { "${it.key}=${it.value}" }
+
+private val AiAppLabelKeywords =
+  listOf(
+    "豆包",
+    "deepseek",
+    "chatgpt",
+    "kimi",
+    "通义",
+    "文心一言",
+    "腾讯元宝",
+    "gemini",
+    "claude",
+    "copilot",
+    "doubao",
+    "智谱清言",
+    "讯飞星火",
+    "perplexity",
+  )
+
+private val AiPackageHints =
+  listOf(
+    "doubao",
+    "deepseek",
+    "chatgpt",
+    "openai",
+    "moonshot",
+    "kimi",
+    "tongyi",
+    "qwen",
+    "ernie",
+    "yiyan",
+    "yuanbao",
+    "gemini",
+    "anthropic",
+    "claude",
+    "copilot",
+    "perplexity",
+    "xinghuo",
+    "iflytek",
+    "chatglm",
+    "zhipu",
+    "mistral",
+  )
+
+private fun detectDefaultAiApp(apps: List<AppEntry>): AppEntry? =
+  apps.firstOrNull { a -> AiAppLabelKeywords.any { a.label.contains(it, ignoreCase = true) } }
+    ?: apps.firstOrNull { a ->
+      val pkg = a.packageName.lowercase()
+      AiPackageHints.any { pkg.contains(it) }
+    }
+
+private data class DockHint(val labels: List<String>, val packageHints: List<String>)
+
+private val DockHints =
+  listOf(
+    DockHint(listOf("电话"), listOf("dialer", "contacts", "phone")),
+    DockHint(listOf("信息", "短信"), listOf("mms", "messaging", "sms")),
+    DockHint(listOf("浏览器"), listOf("browser")),
+    DockHint(listOf("相机"), listOf("camera")),
+    DockHint(listOf("设置"), listOf("settings")),
+    DockHint(listOf("相册", "照片"), listOf("gallery", "photos")),
+    DockHint(listOf("时钟", "闹钟"), listOf("clock")),
+  )
+
+private val DockPackageExcludes =
+  listOf("manager", "cleaner", "assistant", "security", "guard", "housekeeper", "launcher", "theme", "store", "market")
+
+private fun defaultDockPackages(apps: List<AppEntry>): List<String> {
+  val out = ArrayList<String>()
+  for (hint in DockHints) {
+    val app =
+      apps.firstOrNull { a -> hint.labels.any { a.label.contains(it) } }
+        ?: apps.firstOrNull { a ->
+          val pkg = a.packageName.lowercase()
+          hint.packageHints.any { pkg.contains(it) } &&
+            DockPackageExcludes.none { pkg.contains(it) }
+        }
+        ?: continue
+    if (app.packageName !in out) out.add(app.packageName)
+    if (out.size >= 4) break
+  }
+  return out
 }

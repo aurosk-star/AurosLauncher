@@ -149,6 +149,7 @@ internal fun GlassActionCluster(
   onMusicOffsetPersist: (Offset) -> Unit,
   onDragStateChange: (Boolean) -> Unit,
   onMusicBoundsChange: (Rect?) -> Unit,
+  bottomReserveDp: Float = 0f,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -197,7 +198,7 @@ internal fun GlassActionCluster(
       with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
     val cardWpx = with(density) { d(CARD_W).toPx() }
     val cardHpx = with(density) { d(CARD_H).toPx() }
-    val bottomMarginPx = with(density) { d(18f).toPx() } + bottomInsetPx
+    val bottomMarginPx = with(density) { d(18f + bottomReserveDp).toPx() } + bottomInsetPx
     val baseMusicX = (screenWpx - cardWpx) / 2f
     val baseMusicY = screenHpx - bottomMarginPx - cardHpx
 
