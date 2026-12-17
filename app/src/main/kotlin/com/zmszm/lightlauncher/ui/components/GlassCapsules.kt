@@ -154,7 +154,6 @@ internal fun GlassActionCluster(
   val scope = rememberCoroutineScope()
   var nowPlaying by remember { mutableStateOf(NowPlaying()) }
   var shuffleOn by remember { mutableStateOf(false) }
-  var repeatOn by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) {
     while (true) {
       nowPlaying = withContext(Dispatchers.IO) { MusicRepository.snapshot(context) }
@@ -177,8 +176,10 @@ internal fun GlassActionCluster(
   }
   val onPrev: () -> Unit = { action({ MusicRepository.skipPrevious(context) }) }
   val onNext: () -> Unit = { action({ MusicRepository.skipNext(context) }) }
-  val onToggleShuffle: () -> Unit = { shuffleOn = !shuffleOn }
-  val onToggleRepeat: () -> Unit = { repeatOn = !repeatOn }
+  val onToggleShuffle: () -> Unit = {
+    shuffleOn = !shuffleOn
+    scope.launch { withContext(Dispatchers.IO) { MusicRepository.togglePlayMode(context) } }
+  }
 
   // Show the card whenever the system has an active playback session (playing or paused);
   // hide it only when there is no active media session / playback has stopped.
@@ -316,12 +317,10 @@ internal fun GlassActionCluster(
             darkMode = darkMode,
             nowPlaying = nowPlaying,
             shuffleOn = shuffleOn,
-            repeatOn = repeatOn,
             onTogglePlay = onTogglePlay,
             onPrev = onPrev,
             onNext = onNext,
             onToggleShuffle = onToggleShuffle,
-            onToggleRepeat = onToggleRepeat,
           )
         }
       }
@@ -336,18 +335,15 @@ private fun MusicCardContent(
   darkMode: Boolean,
   nowPlaying: NowPlaying,
   shuffleOn: Boolean,
-  repeatOn: Boolean,
   onTogglePlay: () -> Unit,
   onPrev: () -> Unit,
   onNext: () -> Unit,
   onToggleShuffle: () -> Unit,
-  onToggleRepeat: () -> Unit,
 ) {
   val dark = darkMode
   val fg = if (dark) Color.White else Color(0xFF15161A)
-  val quiet = if (dark) Color.White.copy(alpha = 0.72f) else Color(0xFF15161A).copy(alpha = 0.60f)
-  val bigBtnBg = if (dark) Color(0xFFF7F5F8) else Color(0xFF17181C)
-  val bigBtnTint = if (dark) Color(0xFF17181C) else Color.White
+  val quiet = if (dark) Color.White.copy(alpha = 0.68f) else Color(0xFF15161A).copy(alpha = 0.58f)
+  val playBtnBg = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFF15161A).copy(alpha = 0.10f)
   val secondary = if (nowPlaying.lyric.isNotBlank()) nowPlaying.lyric else nowPlaying.artist.ifBlank { "正在播放" }
   val fraction =
     if (nowPlaying.durationMs > 0L) {
@@ -360,11 +356,12 @@ private fun MusicCardContent(
       Modifier.fillMaxSize()
         .padding(start = d(14f), end = d(14f), top = d(12f), bottom = d(12f))
   ) {
+    // Top row: artwork + title/artist (no heart button)
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
       Box(
         modifier =
-          Modifier.size(d(52f))
-            .clip(RoundedCornerShape(d(13f)))
+          Modifier.size(d(54f))
+            .clip(RoundedCornerShape(d(14f)))
             .background(Brush.linearGradient(listOf(Color(0xFFF7C2D5), Color(0xFFCBC7FF)))),
         contentAlignment = Alignment.Center,
       ) {
@@ -381,16 +378,16 @@ private fun MusicCardContent(
         }
       }
       Spacer(Modifier.width(d(12f)))
-      Column(modifier = Modifier.weight(1f).padding(top = d(1f))) {
+      Column(modifier = Modifier.weight(1f).padding(top = d(2f))) {
         Text(
           text = nowPlaying.title,
           modifier =
             Modifier.fillMaxWidth()
               .basicMarquee(initialDelayMillis = 1500, repeatDelayMillis = 2000, velocity = 30.dp),
-          fontSize = t(16f),
+          fontSize = t(17f),
           fontWeight = FontWeight.Bold,
           color = fg,
-          lineHeight = t(21f),
+          lineHeight = t(22f),
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis,
@@ -411,10 +408,11 @@ private fun MusicCardContent(
         )
       }
     }
-    Spacer(Modifier.height(d(8f)))
+    Spacer(Modifier.height(d(10f)))
+    // Progress bar
     Box(
       modifier =
-        Modifier.fillMaxWidth().height(d(4f)).clip(RoundedCornerShape(50)).background(fg.copy(alpha = 0.22f))
+        Modifier.fillMaxWidth().height(d(4f)).clip(RoundedCornerShape(50)).background(fg.copy(alpha = 0.24f))
     ) {
       Box(
         modifier =
@@ -424,69 +422,55 @@ private fun MusicCardContent(
             .background(fg.copy(alpha = 0.95f))
       )
     }
-    Spacer(Modifier.height(d(4f)))
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      Text(
-        text = formatTime(nowPlaying.positionMs),
-        fontSize = t(10.5f),
-        fontWeight = FontWeight.Medium,
-        color = quiet,
-        lineHeight = t(14f),
-        maxLines = 1,
-      )
-      Text(
-        text = formatTime(nowPlaying.durationMs),
-        fontSize = t(10.5f),
-        fontWeight = FontWeight.Medium,
-        color = quiet,
-        lineHeight = t(14f),
-        maxLines = 1,
-      )
-    }
     Spacer(Modifier.weight(1f))
-    // Bottom bar: shuffle · previous · big play/pause · next · repeat
+    // Bottom row: ⏪ ⏩  time  shuffle  (pause)
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = d(4f)),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = d(2f)),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Box(
-        modifier = Modifier.size(d(34f)).clip(CircleShape).glassClick { onToggleShuffle() },
-        contentAlignment = Alignment.Center,
-      ) {
-        SvgIcon(PATH_SHUFFLE, fg.copy(alpha = if (shuffleOn) 0.95f else 0.55f), Modifier.size(d(18f)))
-      }
       Box(
         modifier = Modifier.size(d(34f)).clip(CircleShape).glassClick { onPrev() },
         contentAlignment = Alignment.Center,
       ) {
-        SvgIcon(PATH_PREV, fg, Modifier.size(d(18f)))
+        SvgIcon(PATH_PREV_DOUBLE, fg, Modifier.size(d(20f)))
       }
+      Spacer(Modifier.width(d(2f)))
+      Box(
+        modifier = Modifier.size(d(34f)).clip(CircleShape).glassClick { onNext() },
+        contentAlignment = Alignment.Center,
+      ) {
+        SvgIcon(PATH_NEXT_DOUBLE, fg, Modifier.size(d(20f)))
+      }
+      Spacer(Modifier.width(d(8f)))
+      Text(
+        text = "${formatTime(nowPlaying.positionMs)} - ${formatTime(nowPlaying.durationMs)}",
+        fontSize = t(11.5f),
+        fontWeight = FontWeight.Medium,
+        color = fg.copy(alpha = 0.9f),
+        lineHeight = t(15f),
+        maxLines = 1,
+      )
+      Spacer(Modifier.weight(1f))
+      Box(
+        modifier = Modifier.size(d(34f)).clip(CircleShape).glassClick { onToggleShuffle() },
+        contentAlignment = Alignment.Center,
+      ) {
+        SvgIcon(PATH_SHUFFLE, fg.copy(alpha = if (shuffleOn) 0.98f else 0.78f), Modifier.size(d(17f)))
+      }
+      Spacer(Modifier.width(d(8f)))
       Box(
         modifier =
-          Modifier.size(d(44f))
+          Modifier.size(d(40f))
             .clip(CircleShape)
-            .background(bigBtnBg)
+            .background(playBtnBg)
             .glassClick { onTogglePlay() },
         contentAlignment = Alignment.Center,
       ) {
         SvgIcon(
           d = if (nowPlaying.playing) PATH_PAUSE else PATH_PLAY,
-          tint = bigBtnTint,
-          modifier = Modifier.size(d(17f)),
+          tint = fg,
+          modifier = Modifier.size(d(15f)),
         )
-      }
-      Box(
-        modifier = Modifier.size(d(34f)).clip(CircleShape).glassClick { onNext() },
-        contentAlignment = Alignment.Center,
-      ) {
-        SvgIcon(PATH_NEXT, fg, Modifier.size(d(18f)))
-      }
-      Box(
-        modifier = Modifier.size(d(34f)).clip(CircleShape).glassClick { onToggleRepeat() },
-        contentAlignment = Alignment.Center,
-      ) {
-        SvgIcon(PATH_REPEAT, fg.copy(alpha = if (repeatOn) 0.95f else 0.55f), Modifier.size(d(18f)))
       }
     }
   }

@@ -99,6 +99,32 @@ internal object MusicRepository {
 
   fun skipPrevious(context: Context) = skip(context, next = false)
 
+  /**
+   * Cycles the player's play mode (shuffle / repeat / order) through a matching media-session
+   * custom action exposed by the playing app (e.g. NetEase's "播放模式"). Returns false when the
+   * player does not expose such an action.
+   */
+  fun togglePlayMode(context: Context): Boolean {
+    val controller = findBestSession(context) ?: return false
+    val actions = controller.playbackState?.customActions ?: return false
+    val action =
+      actions.firstOrNull { ca ->
+        val name = ca.name?.toString().orEmpty()
+        val act = ca.action.orEmpty()
+        name.contains("播放模式") ||
+          name.contains("shuffle", ignoreCase = true) ||
+          name.contains("repeat", ignoreCase = true) ||
+          act.contains("shuffle", ignoreCase = true) ||
+          act.contains("repeat", ignoreCase = true)
+      } ?: return false
+    return try {
+      controller.transportControls.sendCustomAction(action, null)
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
   fun togglePlay(context: Context) {
     val controller = findBestSession(context) ?: return
     val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING

@@ -22,6 +22,8 @@ internal const val PATH_PLAY = "M8 5.2l11 6.8-11 6.8V5.2z"
 internal const val PATH_PAUSE = "M7 5h3.4v14H7zM13.6 5H17v14h-3.6z"
 internal const val PATH_PREV = "M6.5 5h2.2v14H6.5zM18.6 5.4v13.2L9.2 12z"
 internal const val PATH_NEXT = "M15.3 5h2.2v14h-2.2zM5.4 5.4v13.2L14.8 12z"
+internal const val PATH_PREV_DOUBLE = "M11.6 5.5v13L4.2 12zM19.8 5.5v13L12.4 12z"
+internal const val PATH_NEXT_DOUBLE = "M12.4 5.5v13L19.8 12zM4.2 5.5v13L11.6 12z"
 internal const val PATH_SHUFFLE =
   "M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"
 internal const val PATH_REPEAT =
