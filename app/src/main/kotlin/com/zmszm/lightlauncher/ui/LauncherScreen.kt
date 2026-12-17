@@ -113,6 +113,7 @@ import com.zmszm.lightlauncher.data.loadSystemWallpaper
 import com.zmszm.lightlauncher.data.loadWallpaperPaletteBackdrop
 import com.zmszm.lightlauncher.data.hasLocationPermission
 import com.zmszm.lightlauncher.data.loadWeather
+import com.zmszm.lightlauncher.data.MusicRepository
 import com.zmszm.lightlauncher.data.locationPermission
 import com.zmszm.lightlauncher.data.readCachedWeather
 import com.zmszm.lightlauncher.data.saveCachedWeather
@@ -126,6 +127,8 @@ import com.zmszm.lightlauncher.ui.components.AppLongPressDialog
 import com.zmszm.lightlauncher.ui.components.GlassActionCluster
 import com.zmszm.lightlauncher.ui.components.GlassParams
 import com.zmszm.lightlauncher.ui.components.glassParamsFor
+import com.zmszm.lightlauncher.ui.components.PermissionGuideScreen
+import com.zmszm.lightlauncher.ui.components.PermissionStep
 import com.zmszm.lightlauncher.ui.components.SettingsSheet
 import com.zmszm.lightlauncher.ui.components.ThemeEditorScreen
 import com.zmszm.lightlauncher.ui.components.WeatherLine
@@ -211,11 +214,11 @@ internal fun LauncherScreen(
   var customWallpaperStamp by remember { mutableStateOf(-1L) }
   var wallpaperTick by remember { mutableIntStateOf(0) }
   var canReadWallpaper by remember { mutableStateOf(hasWallpaperPermission(context)) }
-  var autoAskedWallpaperPermission by remember { mutableStateOf(false) }
   var weather by remember { mutableStateOf(readCachedWeather(prefs)) }
   var weatherTick by remember { mutableIntStateOf(0) }
   var canLocate by remember { mutableStateOf(hasLocationPermission(context)) }
-  var autoAskedLocation by remember { mutableStateOf(false) }
+  var notificationAccess by remember { mutableStateOf(MusicRepository.hasAccess(context)) }
+  var guideOpen by remember { mutableStateOf(false) }
 
   // Backdrop captured from the wallpaper layer; glass surfaces sample it. When Android 13+ blocks
   // direct wallpaper pixel access we sample a generated palette gradient instead; the real system
@@ -294,6 +297,7 @@ internal fun LauncherScreen(
           isDefault = isDefaultHome(context)
           canReadWallpaper = hasWallpaperPermission(context)
           canLocate = hasLocationPermission(context)
+          notificationAccess = MusicRepository.hasAccess(context)
           reloadThemePrefs()
           customFontFamily = loadCustomFontFamily(context)
           refreshTick++
@@ -387,17 +391,12 @@ internal fun LauncherScreen(
     }
   }
 
-  // Weather: system provider first, else Open-Meteo with coarse location (ask once when needed).
+  // Weather: system provider first, else Open-Meteo with coarse location.
   LaunchedEffect(weatherTick, canLocate) {
     val loaded = withContext(Dispatchers.IO) { loadWeather(context) }
     if (loaded != null) {
       weather = loaded
       saveCachedWeather(prefs, loaded)
-    } else if (!canLocate && !autoAskedLocation) {
-      autoAskedLocation = true
-      try {
-        requestLocationPermission.launch(locationPermission())
-      } catch (_: Exception) {}
     }
   }
 
@@ -409,20 +408,21 @@ internal fun LauncherScreen(
     }
   }
 
-  // Native wallpaper glass needs wallpaper bitmap sampling; ask once when that mode is active.
-  LaunchedEffect(wallpaperMode) {
-    if (wallpaperMode == MODE_NATIVE && !canReadWallpaper && !autoAskedWallpaperPermission) {
-      autoAskedWallpaperPermission = true
-      try {
-        requestWallpaperPermission.launch(wallpaperPermissions())
-      } catch (_: Exception) {}
-    }
+  // First run: walk through the permissions step by step instead of firing several dialogs at once.
+  LaunchedEffect(Unit) {
+    val seen = prefs.getBoolean("perm_guide_seen", false)
+    val missing = !canReadWallpaper || !canLocate || !notificationAccess
+    if (!seen && missing) guideOpen = true
   }
 
   // Keep Back on Home when no sheet is open; sheets handle Back themselves.
-  BackHandler(enabled = sheetPage == 0 && !editorOpen && !settingsOpen) {}
+  BackHandler(enabled = sheetPage == 0 && !editorOpen && !settingsOpen && !guideOpen) {}
   BackHandler(enabled = editorOpen) { editorOpen = false }
   BackHandler(enabled = settingsOpen) { settingsOpen = false }
+  BackHandler(enabled = guideOpen) {
+    prefs.edit().putBoolean("perm_guide_seen", true).apply()
+    guideOpen = false
+  }
 
   fun onDefaultClick() {
     val roleManager = context.getSystemService(RoleManager::class.java)
@@ -813,9 +813,76 @@ internal fun LauncherScreen(
             settingsOpen = false
             editorOpen = true
           },
+          onOpenPermissionGuide = {
+            settingsOpen = false
+            guideOpen = true
+          },
           onDefaultClick = ::onDefaultClick,
           onSystemSettings = { openHomeSettings(context) },
           onClose = { settingsOpen = false },
+        )
+      }
+
+      if (guideOpen) {
+        PermissionGuideScreen(
+          d = d,
+          t = t,
+          steps =
+            listOf(
+              PermissionStep(
+                index = "1",
+                title = "壁纸与照片权限",
+                description = "用于读取系统壁纸并给液态玻璃卡片采样；未授权时玻璃会使用壁纸主色调回退。",
+                granted = canReadWallpaper,
+                actionLabel = "去授权",
+                onAction = {
+                  try {
+                    requestWallpaperPermission.launch(wallpaperPermissions())
+                  } catch (_: Exception) {}
+                },
+                note = "Android 13+ 若系统只授予照片权限，可尝试下方存储权限申请以获得真实壁纸模糊。",
+                secondaryLabel =
+                  if (needsLegacyStoragePermission(context)) "额外申请存储权限" else null,
+                onSecondary =
+                  if (needsLegacyStoragePermission(context)) {
+                    {
+                      try {
+                        requestLegacyStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
+                      } catch (_: Exception) {}
+                    }
+                  } else {
+                    null
+                  },
+              ),
+              PermissionStep(
+                index = "2",
+                title = "定位权限",
+                description = "用于获取所在城市的实时天气；未授权时天气会按缓存或手动刷新显示。",
+                granted = canLocate,
+                actionLabel = "去授权",
+                onAction = {
+                  try {
+                    requestLocationPermission.launch(locationPermission())
+                  } catch (_: Exception) {}
+                },
+              ),
+              PermissionStep(
+                index = "3",
+                title = "通知使用权",
+                description = "用于读取系统媒体会话，在桌面显示音乐卡片的歌曲信息、歌词与控制按钮。",
+                granted = notificationAccess,
+                actionLabel = "去开启",
+                onAction = { MusicRepository.openAccessSettings(context) },
+              ),
+            ),
+          onSkip = {
+            prefs.edit().putBoolean("perm_guide_seen", true).apply()
+            guideOpen = false
+          },
+          onFinish = {
+            prefs.edit().putBoolean("perm_guide_seen", true).apply()
+            guideOpen = false
+          },
         )
       }
     }

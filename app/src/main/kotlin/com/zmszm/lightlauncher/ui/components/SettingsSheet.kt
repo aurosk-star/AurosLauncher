@@ -84,6 +84,7 @@ internal fun SettingsSheet(
   t: (Float) -> TextUnit,
   isDefault: Boolean,
   onOpenThemeEditor: () -> Unit,
+  onOpenPermissionGuide: () -> Unit,
   onDefaultClick: () -> Unit,
   onSystemSettings: () -> Unit,
   onClose: () -> Unit,
@@ -140,6 +141,18 @@ internal fun SettingsSheet(
         onClick = onSystemSettings,
       )
     }
+
+    // ---------------- 权限 ----------------
+    Spacer(Modifier.height(d(20f)))
+    Text(text = "权限", fontSize = t(12f), fontWeight = FontWeight.SemiBold, color = P.subInk)
+    Spacer(Modifier.height(d(8f)))
+    SheetAction(
+      d = d,
+      t = t,
+      label = "权限引导（壁纸 / 定位 / 通知使用权）",
+      filled = false,
+      onClick = onOpenPermissionGuide,
+    )
 
     // ---------------- 调试 · 性能 ----------------
     Spacer(Modifier.height(d(20f)))
