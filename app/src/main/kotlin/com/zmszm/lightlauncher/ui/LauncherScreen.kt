@@ -617,7 +617,7 @@ internal fun LauncherScreen(
     val screenHpx = with(density) { maxHeight.toPx() }
     val statusTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
     val navBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
-    val dockReserveDp = 96f
+    val dockReserveDp = 116f
 
     // Clock block snaps: 4 equal vertical bands × left / center / right columns.
     fun snapClockToGrid() {
@@ -857,7 +857,7 @@ internal fun LauncherScreen(
           Modifier.align(Alignment.BottomCenter)
             .navigationBarsPadding()
             .width(d(CARD_W))
-            .padding(top = d(6f), bottom = d(24f)),
+            .padding(top = d(14f), bottom = d(36f)),
       )
 
       if (sheetPage != 0) {
