@@ -21,6 +21,12 @@ import androidx.core.graphics.drawable.toBitmap
 import com.zmszm.lightlauncher.model.AppEntry
 import java.util.concurrent.Executors
 
+internal data class NotificationRecent(
+  val summary: String,
+  val key: String,
+  val whenMs: Long,
+)
+
 internal data class NotificationGroup(
   val packageName: String,
   val appLabel: String,
@@ -30,6 +36,7 @@ internal data class NotificationGroup(
   val keys: List<String>,
   val latestKey: String,
   val latestWhenMs: Long,
+  val recent: List<NotificationRecent> = emptyList(),
 )
 
 /**
@@ -58,8 +65,11 @@ internal object NotificationRepository {
 
   private data class AppMeta(val label: String, val icon: ImageBitmap?)
 
+  private data class HistoryEntry(val summary: String, val key: String, val whenMs: Long)
+
   private const val MAX_GROUPS = 8
   private const val ICON_CACHE_LIMIT = 8
+  private const val RECENT_LIMIT = 3
 
   private val mainHandler = Handler(Looper.getMainLooper())
   private val iconExecutor = Executors.newSingleThreadExecutor()
@@ -67,7 +77,9 @@ internal object NotificationRepository {
   private var listenerService: MediaListenerService? = null
 
   private val rawByKey = LinkedHashMap<String, RawNotification>()
+  private val historyByKey = HashMap<String, MutableList<HistoryEntry>>()
   private val rankingByKey = HashMap<String, RankingInfo>()
+  private val countPrefixRegex = Regex("^\\[\\d+条]\\s*")
   private val pendingIconLoads = HashSet<String>()
 
   private var enabled = true
@@ -114,6 +126,7 @@ internal object NotificationRepository {
     listenerService = service
     runOnMain {
       rawByKey.clear()
+      historyByKey.clear()
       rankingByKey.clear()
       val ranking = safeCurrentRanking(service)
       val active =
@@ -123,7 +136,7 @@ internal object NotificationRepository {
           emptyArray<StatusBarNotification>()
         }
       active.forEach { sbn ->
-        ingest(service, sbn, ranking)
+        ingest(sbn, ranking)
       }
       rebuild()
     }
@@ -133,6 +146,7 @@ internal object NotificationRepository {
     runOnMain {
       listenerService = null
       rawByKey.clear()
+      historyByKey.clear()
       rankingByKey.clear()
       rebuild()
     }
@@ -143,14 +157,15 @@ internal object NotificationRepository {
     listenerService = service
     runOnMain {
       val ranking = safeCurrentRanking(service)
-      val changed = ingest(service, sbn, ranking)
+      val changed = ingest(sbn, ranking)
       if (changed) rebuild()
     }
   }
 
-  fun onNotificationRemoved(service: MediaListenerService, sbn: StatusBarNotification) {
+  fun onNotificationRemoved(sbn: StatusBarNotification) {
     runOnMain {
       val removed = rawByKey.remove(sbn.key)
+      historyByKey.remove(sbn.key)
       rankingByKey.remove(sbn.key)
       if (removed != null) rebuild()
     }
@@ -176,6 +191,7 @@ internal object NotificationRepository {
           service?.cancelNotification(key)
         } catch (_: Exception) {}
         rawByKey.remove(key)
+        historyByKey.remove(key)
         rankingByKey.remove(key)
       }
       rebuild()
@@ -192,6 +208,7 @@ internal object NotificationRepository {
         } catch (_: Exception) {}
       }
       rawByKey.clear()
+      historyByKey.clear()
       rankingByKey.clear()
       rebuild()
     }
@@ -242,12 +259,10 @@ internal object NotificationRepository {
   }
 
   private fun ingest(
-    service: NotificationListenerService,
     sbn: StatusBarNotification,
     rankingMap: NotificationListenerService.RankingMap?,
   ): Boolean {
-    val ctx = appContext ?: service.applicationContext
-    if (sbn.packageName == ctx.packageName) return false
+    if (sbn.packageName == appContext?.packageName) return false
     val notification = sbn.notification ?: return false
     val flags = notification.flags
     val isGroupSummary = flags and Notification.FLAG_GROUP_SUMMARY != 0
@@ -263,12 +278,25 @@ internal object NotificationRepository {
       return false
     }
     val summary = extractSummary(extras)
+    val postTime = if (sbn.postTime > 0L) sbn.postTime else SystemClock.elapsedRealtime()
+    val previous = rawByKey[sbn.key]
+    val history = historyByKey.getOrPut(sbn.key) { ArrayList() }
+    if (previous == null) {
+      history.add(HistoryEntry(summary, sbn.key, postTime))
+    } else if (previous.summary != summary || previous.postTimeMs != postTime) {
+      history.add(HistoryEntry(summary, sbn.key, postTime))
+    }
+    while (history.size > RECENT_LIMIT) history.removeAt(0)
+    if (previous == null && history.isEmpty()) {
+      // Defensive fallback; normally the branch above already added an entry.
+      history.add(HistoryEntry(summary, sbn.key, postTime))
+    }
     val raw =
       RawNotification(
         key = sbn.key,
         packageName = sbn.packageName,
         summary = summary,
-        postTimeMs = if (sbn.postTime > 0L) sbn.postTime else SystemClock.elapsedRealtime(),
+        postTimeMs = postTime,
         contentIntent = notification.contentIntent,
         flags = flags,
         isGroupSummary = isGroupSummary,
@@ -286,15 +314,23 @@ internal object NotificationRepository {
     val bigText = safeCharSequence(extras, Notification.EXTRA_BIG_TEXT)
     val conversationTitle = safeCharSequence(extras, Notification.EXTRA_CONVERSATION_TITLE)
     val lastMessage = lastMessagingText(extras)
-    val body =
+    val rawBody =
       lastMessage?.takeIf { it.isNotBlank() }
         ?: bigText.takeIf { it.isNotBlank() }
         ?: text
+    var body = rawBody.replace(countPrefixRegex, "").trim()
+    if (title.isNotBlank()) {
+      body = body.removePrefix("$title:").removePrefix("$title：").trim()
+    }
     val parts = ArrayList<String>(2)
     if (title.isNotBlank()) parts += title
     if (body.isNotBlank() && body != title) parts += body
     if (parts.isEmpty() && conversationTitle.isNotBlank()) parts += conversationTitle
-    return parts.joinToString("：").ifBlank { "新通知" }
+    return when {
+      parts.isEmpty() -> "新通知"
+      parts.size == 1 -> parts[0]
+      else -> "${parts[0]}: ${parts[1]}"
+    }
   }
 
   private fun safeCharSequence(extras: Bundle, key: String): String =
@@ -360,15 +396,30 @@ internal object NotificationRepository {
           val sorted = visibleList.sortedByDescending { it.postTimeMs }
           val latest = sorted.firstOrNull() ?: return@mapNotNull null
           val meta = metaFor(pkg)
+          val fallbackSummary = if (privacyMode) "新通知" else latest.summary.ifBlank { "新通知" }
+          val recent =
+            sorted
+              .flatMap { raw -> historyByKey[raw.key].orEmpty() }
+              .sortedByDescending { it.whenMs }
+              .take(RECENT_LIMIT)
+              .map { entry ->
+                NotificationRecent(
+                  summary = if (privacyMode) "新通知" else entry.summary.ifBlank { "新通知" },
+                  key = entry.key,
+                  whenMs = entry.whenMs,
+                )
+              }
+              .ifEmpty { listOf(NotificationRecent(fallbackSummary, latest.key, latest.postTimeMs)) }
           NotificationGroup(
             packageName = pkg,
             appLabel = meta.label,
             appIcon = meta.icon,
-            latestSummary = if (privacyMode) "新通知" else latest.summary.ifBlank { "新通知" },
-            count = sorted.size,
+            latestSummary = fallbackSummary,
+            count = maxOf(sorted.size, recent.size),
             keys = sorted.map { it.key },
             latestKey = latest.key,
             latestWhenMs = latest.postTimeMs,
+            recent = recent,
           )
         }
         .sortedByDescending { it.latestWhenMs }

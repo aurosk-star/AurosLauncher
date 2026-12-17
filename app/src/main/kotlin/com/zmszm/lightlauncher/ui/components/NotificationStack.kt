@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import com.kyant.backdrop.Backdrop
 import com.zmszm.lightlauncher.data.NotificationGroup
+import com.zmszm.lightlauncher.data.NotificationRecent
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -136,18 +140,41 @@ internal fun NotificationStack(
                   .padding(horizontal = d(6f), vertical = d(3f)),
             )
           }
-          Column(verticalArrangement = Arrangement.spacedBy(d(8f))) {
-            groups.take(8).forEach { group ->
-              key(group.packageName, group.latestKey) {
+          val expandedRows =
+            groups
+              .take(8)
+              .flatMap { group ->
+                val entries =
+                  group.recent
+                    .take(3)
+                    .ifEmpty {
+                      listOf(NotificationRecent(group.latestSummary, group.latestKey, group.latestWhenMs))
+                    }
+                entries.map { entry -> group to entry }
+              }
+          val scrollable = expandedRows.size > 5
+          val scrollState = rememberScrollState()
+          Column(
+            modifier =
+              Modifier.width(d(CARD_W))
+                .heightIn(max = d(46f * 5 + 8f * 4))
+                .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(d(8f)),
+          ) {
+            expandedRows.forEach { (group, entry) ->
+              key(group.packageName, entry.key, entry.whenMs, entry.summary) {
+                val rowGroup =
+                  group.copy(latestSummary = entry.summary, latestKey = entry.key, latestWhenMs = entry.whenMs)
                 InteractiveNotificationCapsule(
-                  group = group,
+                  group = rowGroup,
                   backdrop = backdrop,
                   material = material,
                   darkMode = darkMode,
                   d = d,
                   t = t,
-                  onClick = { onOpen(group) },
+                  onClick = { onOpen(rowGroup) },
                   onSwipeUp = { onClearGroup(group) },
+                  swipeUpEnabled = !scrollable,
                 )
               }
             }
@@ -306,6 +333,7 @@ private fun InteractiveNotificationCapsule(
   onClick: () -> Unit,
   onSwipeUp: () -> Unit,
   modifier: Modifier = Modifier,
+  swipeUpEnabled: Boolean = true,
 ) {
   val shape = remember(d) { RoundedCornerShape(d(23f)) }
   var dragY by remember(group.latestKey) { mutableFloatStateOf(0f) }
@@ -320,24 +348,30 @@ private fun InteractiveNotificationCapsule(
           alpha = if (dragY < 0f) (1f + dragY / (swipeThresholdPx * 4f)).coerceIn(0.35f, 1f) else 1f
         }
         .then(glassSurface(backdrop, material, darkMode, shape, d))
-        .pointerInput(group.latestKey) {
-          detectVerticalDragGestures(
-            onDragStart = { dragY = 0f },
-            onVerticalDrag = { change, amount ->
-              change.consume()
-              dragY = (dragY + amount).coerceIn(-swipeThresholdPx * 2.4f, 0f)
-            },
-            onDragEnd = {
-              if (dragY < -swipeThresholdPx) {
-                dragY = 0f
-                onSwipeUp()
-              } else {
-                dragY = 0f
-              }
-            },
-            onDragCancel = { dragY = 0f },
-          )
-        }
+        .then(
+          if (swipeUpEnabled) {
+            Modifier.pointerInput(group.latestKey) {
+              detectVerticalDragGestures(
+                onDragStart = { dragY = 0f },
+                onVerticalDrag = { change, amount ->
+                  change.consume()
+                  dragY = (dragY + amount).coerceIn(-swipeThresholdPx * 2.4f, 0f)
+                },
+                onDragEnd = {
+                  if (dragY < -swipeThresholdPx) {
+                    dragY = 0f
+                    onSwipeUp()
+                  } else {
+                    dragY = 0f
+                  }
+                },
+                onDragCancel = { dragY = 0f },
+              )
+            }
+          } else {
+            Modifier
+          }
+        )
         .pointerInput(group.latestKey) {
           detectTapGestures(onTap = { onClick() })
         },

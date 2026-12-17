@@ -25,7 +25,7 @@ class MediaListenerService : NotificationListenerService() {
 
   override fun onNotificationRemoved(sbn: StatusBarNotification?) {
     super.onNotificationRemoved(sbn)
-    if (sbn != null) NotificationRepository.onNotificationRemoved(this, sbn)
+    if (sbn != null) NotificationRepository.onNotificationRemoved(sbn)
   }
 
   override fun onNotificationRankingUpdate(rankingMap: RankingMap?) {

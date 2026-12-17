@@ -197,6 +197,7 @@ internal fun LauncherScreen(
   var clockOffset by remember {
     mutableStateOf(Offset(prefs.getFloat("pos_clock_x", 0f), prefs.getFloat("pos_clock_y", 0f)))
   }
+  var clockCentered by remember { mutableStateOf(prefs.getBoolean("clock_center", false)) }
   var clockSize by remember { mutableStateOf(IntSize.Zero) }
   var draggingComponent by remember { mutableStateOf(false) }
   var suppressSwipeUntil by remember { mutableStateOf(0L) }
@@ -343,6 +344,7 @@ internal fun LauncherScreen(
     iconStyleKey = prefs.getString("icon_style", ICON_STYLE_COLOR) ?: ICON_STYLE_COLOR
     iconShapeKey = prefs.getString("icon_shape", ICON_SHAPE_CIRCLE) ?: ICON_SHAPE_CIRCLE
     iconPackKey = prefs.getString("icon_pack", ICON_SOURCE_SYSTEM) ?: ICON_SOURCE_SYSTEM
+    clockCentered = prefs.getBoolean("clock_center", false)
   }
 
   // Reload apps and default-home state every time we return to the home screen.
@@ -675,9 +677,10 @@ internal fun LauncherScreen(
     fun snapClockToGrid() {
       if (clockSize.width == 0 || clockSize.height == 0) return
       val unit = s * density.density
-      val defaultLeft = 28f * unit
+      val defaultLeft =
+        if (clockCentered) (screenWpx - clockSize.width) / 2f else 28f * unit
       val defaultTop = statusTopPx + 30f * unit
-      val curLeft = defaultLeft + clockOffset.x * unit
+      val curLeft = defaultLeft + if (clockCentered) 0f else clockOffset.x * unit
       val curTop = defaultTop + clockOffset.y * unit
       val marginPx = 28f * unit
       val usableTop = statusTopPx
@@ -688,12 +691,20 @@ internal fun LauncherScreen(
       val targetTop =
         (usableTop + band * (row + 0.5f) - clockSize.height / 2f)
           .coerceIn(statusTopPx, max(statusTopPx, usableBottom - clockSize.height))
-      val targetsLeft =
-        listOf(marginPx, (screenWpx - clockSize.width) / 2f, screenWpx - clockSize.width - marginPx)
-      val centerX = curLeft + clockSize.width / 2f
       val targetLeft =
-        targetsLeft.minByOrNull { kotlin.math.abs(it + clockSize.width / 2f - centerX) } ?: marginPx
-      clockOffset = Offset((targetLeft - defaultLeft) / unit, (targetTop - defaultTop) / unit)
+        if (clockCentered) {
+          defaultLeft
+        } else {
+          val targetsLeft =
+            listOf(marginPx, (screenWpx - clockSize.width) / 2f, screenWpx - clockSize.width - marginPx)
+          val centerX = curLeft + clockSize.width / 2f
+          targetsLeft.minByOrNull { kotlin.math.abs(it + clockSize.width / 2f - centerX) } ?: marginPx
+        }
+      clockOffset =
+        Offset(
+          if (clockCentered) 0f else (targetLeft - defaultLeft) / unit,
+          (targetTop - defaultTop) / unit,
+        )
       prefs
         .edit()
         .putFloat("pos_clock_x", clockOffset.x)
@@ -782,13 +793,13 @@ internal fun LauncherScreen(
       // Top-left: date, huge time, weather glass pill (long-press to drag freely)
       Column(
         modifier =
-          Modifier.align(Alignment.TopStart)
+          Modifier.align(if (clockCentered) Alignment.TopCenter else Alignment.TopStart)
             .statusBarsPadding()
-            .padding(start = d(28f), top = d(30f))
-            .offset(x = d(clockOffset.x), y = d(clockOffset.y))
+            .padding(start = if (clockCentered) d(0f) else d(28f), top = d(30f))
+            .offset(x = if (clockCentered) d(0f) else d(clockOffset.x), y = d(clockOffset.y))
             .onSizeChanged { clockSize = it }
             .onGloballyPositioned { clockBounds = it.boundsInRoot() }
-            .pointerInput(clockSize, screenWpx, screenHpx, s) {
+            .pointerInput(clockSize, screenWpx, screenHpx, s, clockCentered) {
               detectDragGesturesAfterLongPress(
                 onDragStart = {
                   haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -799,19 +810,26 @@ internal fun LauncherScreen(
                 onDrag = { change, dragAmount ->
                   change.consume()
                   val unit = s * density.density
-                  val defaultLeft = 28f * unit
+                  val defaultLeft =
+                    if (clockCentered) (screenWpx - clockSize.width) / 2f else 28f * unit
                   val defaultTop = statusTopPx + 30f * unit
-                  val curX = defaultLeft + clockOffset.x * unit
+                  val curX = defaultLeft + if (clockCentered) 0f else clockOffset.x * unit
                   val curY = defaultTop + clockOffset.y * unit
                   val maxX = max(0f, screenWpx - clockSize.width)
                   val maxY =
                     max(statusTopPx, screenHpx - navBottomPx - dockReserveDp * unit - clockSize.height)
-                  val nx = (curX + dragAmount.x).coerceIn(0f, maxX)
+                  val nx =
+                    if (clockCentered) defaultLeft else (curX + dragAmount.x).coerceIn(0f, maxX)
                   val ny = (curY + dragAmount.y).coerceIn(statusTopPx, maxY)
-                  clockOffset = Offset((nx - defaultLeft) / unit, (ny - defaultTop) / unit)
+                  clockOffset =
+                    Offset(
+                      if (clockCentered) 0f else (nx - defaultLeft) / unit,
+                      (ny - defaultTop) / unit,
+                    )
                 },
               )
-            }
+            },
+        horizontalAlignment = if (clockCentered) Alignment.CenterHorizontally else Alignment.Start,
       ) {
         Text(
           text = clock.date,
@@ -835,7 +853,7 @@ internal fun LauncherScreen(
           lineHeight = t(84f),
           // Optically align the big digits with the date glyph's left edge.
           modifier =
-            Modifier.offset(x = d(-2.5f))
+            Modifier.offset(x = if (clockCentered) d(0f) else d(-2.5f))
               .clip(RoundedCornerShape(50))
               .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -1087,6 +1105,16 @@ internal fun LauncherScreen(
           onShowSilentNotificationsChange = { value ->
             showSilentNotifications = value
             prefs.edit().putBoolean("notif_show_silent", value).apply()
+          },
+          clockCentered = clockCentered,
+          onClockCenteredChange = { value ->
+            clockCentered = value
+            if (value) {
+              clockOffset = Offset(0f, clockOffset.y)
+              prefs.edit().putBoolean("clock_center", true).putFloat("pos_clock_x", 0f).apply()
+            } else {
+              prefs.edit().putBoolean("clock_center", false).apply()
+            }
           },
         )
       }

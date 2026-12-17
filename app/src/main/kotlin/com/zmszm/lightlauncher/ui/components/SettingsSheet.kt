@@ -131,6 +131,8 @@ internal fun SettingsSheet(
   onPrivacyNotificationsChange: (Boolean) -> Unit = {},
   showSilentNotifications: Boolean = false,
   onShowSilentNotificationsChange: (Boolean) -> Unit = {},
+  clockCentered: Boolean = false,
+  onClockCenteredChange: (Boolean) -> Unit = {},
 ) {
   Column(
     modifier =
@@ -184,6 +186,15 @@ internal fun SettingsSheet(
         onClick = onSystemSettings,
       )
     }
+    Spacer(Modifier.height(d(8f)))
+    ToggleRow(
+      d = d,
+      t = t,
+      title = "时钟居中显示",
+      subtitle = "将日期、时间与天气水平居中显示在桌面顶部",
+      checked = clockCentered,
+      onToggle = { onClockCenteredChange(!clockCentered) },
+    )
 
     // ---------------- 首屏导航 ----------------
     Spacer(Modifier.height(d(20f)))
