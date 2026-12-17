@@ -49,6 +49,7 @@ internal object MusicRepository {
   private var cachedExtras: Bundle? = null
   private var cachedTitle = ""
   private var cachedArtist = ""
+  private var cachedPackage: String? = null
   private var cachedDurationMs = 0L
   private var lastArtKey: String? = null
   private var cachedArtwork: ImageBitmap? = null
@@ -307,6 +308,7 @@ internal object MusicRepository {
   }
 
   private fun applyMetadata(pkg: String?, md: MediaMetadata?) {
+    if (!pkg.isNullOrBlank()) cachedPackage = pkg
     val title =
       md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
         ?: md?.getString(MediaMetadata.METADATA_KEY_TITLE)
@@ -362,11 +364,15 @@ internal object MusicRepository {
     }
   }
 
+  @Synchronized
+  fun activePackage(): String? = cachedPackage
+
   private fun clearSession() {
     cachedPs = null
     cachedExtras = null
     cachedTitle = ""
     cachedArtist = ""
+    cachedPackage = null
     cachedDurationMs = 0L
     lastArtKey = null
     cachedArtwork = null

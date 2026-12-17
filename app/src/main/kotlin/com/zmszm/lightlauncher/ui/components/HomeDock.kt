@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -58,6 +60,8 @@ internal fun HomeDock(
   onLongClick: (AppEntry) -> Unit,
   onAiClick: () -> Unit,
   onAiLongClick: () -> Unit,
+  notificationCounts: Map<String, Int> = emptyMap(),
+  showNotificationBadges: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   val fg = if (darkMode) Color.White.copy(alpha = 0.94f) else Color(0xFF162033)
@@ -94,6 +98,7 @@ internal fun HomeDock(
             fg = fg,
             d = d,
             t = t,
+            badgeCount = if (showNotificationBadges) notificationCounts[slot.app.packageName] ?: 0 else 0,
             onClick = { onLaunch(slot.app) },
             onLongClick = { onLongClick(slot.app) },
           )
@@ -139,6 +144,7 @@ private fun DockItem(
   fg: Color,
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
+  badgeCount: Int,
   onClick: () -> Unit,
   onLongClick: () -> Unit,
 ) {
@@ -183,12 +189,37 @@ private fun DockItem(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
-    LucideIcon(
-      name = slot.iconKey,
-      tint = fg,
-      modifier = Modifier.size(d(20f)),
-      stroke = 1.75f,
-    )
+    Box(modifier = Modifier.size(d(20f)), contentAlignment = Alignment.Center) {
+      LucideIcon(
+        name = slot.iconKey,
+        tint = fg,
+        modifier = Modifier.size(d(20f)),
+        stroke = 1.75f,
+      )
+      if (badgeCount > 0) {
+        Box(
+          modifier =
+            Modifier
+              .align(Alignment.TopEnd)
+              .offset(x = d(6f), y = d(-5f))
+              .height(d(13f))
+              .widthIn(min = d(13f))
+              .clip(RoundedCornerShape(50))
+              .background(Color(0xFFE5484D))
+              .padding(horizontal = d(3f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+            fontSize = t(7.5f),
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            lineHeight = t(10f),
+            maxLines = 1,
+          )
+        }
+      }
+    }
     Spacer(Modifier.height(d(3f)))
     Text(
       text = slot.app.label,

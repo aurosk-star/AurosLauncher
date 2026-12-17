@@ -14,6 +14,8 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -89,6 +91,7 @@ import com.zmszm.lightlauncher.config.ambientTheme
 import com.zmszm.lightlauncher.config.materialYouAmbientPalette
 import com.zmszm.lightlauncher.config.materialYouPalette
 import com.zmszm.lightlauncher.data.IconPackInfo
+import com.zmszm.lightlauncher.data.NotificationRepository
 import com.zmszm.lightlauncher.data.discoverIconPacks
 import com.zmszm.lightlauncher.data.loadApps
 import com.zmszm.lightlauncher.util.openSystemWallpaperPicker
@@ -133,6 +136,7 @@ import com.zmszm.lightlauncher.ui.components.GlassActionCluster
 import com.zmszm.lightlauncher.ui.components.GlassParams
 import com.zmszm.lightlauncher.ui.components.HomeDock
 import com.zmszm.lightlauncher.ui.components.LucideIcons
+import com.zmszm.lightlauncher.ui.components.NotificationStack
 import com.zmszm.lightlauncher.ui.components.glassParamsFor
 import com.zmszm.lightlauncher.ui.components.PermissionGuideScreen
 import com.zmszm.lightlauncher.ui.components.PermissionStep
@@ -147,8 +151,11 @@ import com.zmszm.lightlauncher.util.openAppDetails
 import com.zmszm.lightlauncher.util.openCalendarApp
 import com.zmszm.lightlauncher.util.uninstallApp
 import com.zmszm.lightlauncher.util.openHomeSettings
+import com.zmszm.lightlauncher.util.openAppNotificationSettings
 import com.zmszm.lightlauncher.util.openWeatherApp
 import com.zmszm.lightlauncher.util.rememberClock
+import com.zmszm.lightlauncher.util.systemNotificationBadgesEnabled
+import kotlin.math.roundToInt
 
 private const val ACTION_WALLPAPER_CHANGED = "android.intent.action.WALLPAPER_CHANGED"
 
@@ -252,6 +259,19 @@ internal fun LauncherScreen(
   var weatherTick by remember { mutableIntStateOf(0) }
   var canLocate by remember { mutableStateOf(hasLocationPermission(context)) }
   var notificationAccess by remember { mutableStateOf(MusicRepository.hasAccess(context)) }
+  var notificationBadgesEnabled by remember { mutableStateOf(systemNotificationBadgesEnabled(context)) }
+  var notificationsEnabled by remember { mutableStateOf(prefs.getBoolean("notif_home_enabled", true)) }
+  var dockBadgesEnabled by remember { mutableStateOf(prefs.getBoolean("notif_dock_badge", true)) }
+  var hideOngoingNotifications by remember { mutableStateOf(prefs.getBoolean("notif_hide_ongoing", true)) }
+  var privacyNotifications by remember { mutableStateOf(prefs.getBoolean("notif_privacy", false)) }
+  var showSilentNotifications by remember { mutableStateOf(prefs.getBoolean("notif_show_silent", false)) }
+  var notificationBounds by remember { mutableStateOf<Rect?>(null) }
+  var notificationsExpanded by remember { mutableStateOf(false) }
+  val notificationGroups = NotificationRepository.groups
+  val dockNotificationCounts =
+    remember(notificationGroups) {
+      notificationGroups.associate { it.packageName to it.count }
+    }
   var guideOpen by remember { mutableStateOf(false) }
 
   // Backdrop captured from the wallpaper layer; glass surfaces sample it. When Android 13+ blocks
@@ -336,6 +356,7 @@ internal fun LauncherScreen(
           allFilesAccessGranted = isAllFilesAccessGranted(context)
           canLocate = hasLocationPermission(context)
           notificationAccess = MusicRepository.hasAccess(context)
+          notificationBadgesEnabled = systemNotificationBadgesEnabled(context)
           reloadThemePrefs()
           customFontFamily = loadCustomFontFamily(context)
           refreshTick++
@@ -376,6 +397,22 @@ internal fun LauncherScreen(
   }
 
   LaunchedEffect(refreshTick) { allApps = loadApps(context) }
+
+  LaunchedEffect(notificationsEnabled, hideOngoingNotifications, privacyNotifications, showSilentNotifications) {
+    NotificationRepository.configure(
+      context = context,
+      enabled = notificationsEnabled,
+      hideOngoing = hideOngoingNotifications,
+      privacyMode = privacyNotifications,
+      showSilent = showSilentNotifications,
+    )
+  }
+  LaunchedEffect(allApps) {
+    if (allApps.isNotEmpty()) NotificationRepository.setAppLookup(allApps)
+  }
+  LaunchedEffect(notificationGroups.isEmpty()) {
+    if (notificationGroups.isEmpty()) notificationsExpanded = false
+  }
 
   // Initialize the first-screen dock with common apps on first run, and drop uninstalled apps.
   LaunchedEffect(allApps) {
@@ -518,11 +555,13 @@ internal fun LauncherScreen(
       allFilesAccessGranted = isAllFilesAccessGranted(context)
       canLocate = hasLocationPermission(context)
       notificationAccess = MusicRepository.hasAccess(context)
+      notificationBadgesEnabled = systemNotificationBadgesEnabled(context)
     }
   }
 
   // Keep Back on Home when no sheet is open; sheets handle Back themselves.
-  BackHandler(enabled = sheetPage == 0 && !editorOpen && !settingsOpen && !guideOpen) {}
+  BackHandler(enabled = notificationsExpanded) { notificationsExpanded = false }
+  BackHandler(enabled = sheetPage == 0 && !editorOpen && !settingsOpen && !guideOpen && !notificationsExpanded) {}
   BackHandler(enabled = editorOpen) { editorOpen = false }
   BackHandler(enabled = settingsOpen) { settingsOpen = false }
   BackHandler(enabled = guideOpen) {
@@ -619,6 +658,18 @@ internal fun LauncherScreen(
     val statusTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
     val navBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
     val dockReserveDp = 102f
+    val unitPx = with(density) { d(1f).toPx() }
+    val dockTopPx = screenHpx - navBottomPx - 94f * unitPx
+    val musicVisible = musicBounds != null
+    val stackAnchorTopPx = musicBounds?.top ?: dockTopPx
+    val targetStackInsetPx = screenHpx - stackAnchorTopPx + with(density) { d(12f).toPx() }
+    val animatedStackInsetPx by
+      animateFloatAsState(
+        targetValue = targetStackInsetPx,
+        animationSpec = tween(durationMillis = 240),
+        label = "notificationStackInset",
+      )
+    val availableAboveMusicPx = stackAnchorTopPx - statusTopPx
 
     // Clock block snaps: 4 equal vertical bands × left / center / right columns.
     fun snapClockToGrid() {
@@ -660,21 +711,27 @@ internal fun LauncherScreen(
       modifier =
         Modifier.fillMaxSize().pointerInput(Unit) {
           var total = 0f
+          var startedInNotification = false
           val openThreshold = 28.dp.toPx()
           fun maybeOpen() {
             if (
               !draggingComponent &&
+                !startedInNotification &&
                 SystemClock.uptimeMillis() >= suppressSwipeUntil &&
                 total <= -openThreshold &&
                 sheetPage == 0
             ) {
+              notificationsExpanded = false
               sheetPage = 1
             }
           }
           detectVerticalDragGestures(
-            onDragStart = { total = 0f },
+            onDragStart = { offset ->
+              total = 0f
+              startedInNotification = notificationBounds?.contains(offset) == true
+            },
             onVerticalDrag = { _, dragAmount ->
-              if (draggingComponent) {
+              if (draggingComponent || startedInNotification) {
                 total = 0f
               } else {
                 total += dragAmount
@@ -687,11 +744,16 @@ internal fun LauncherScreen(
         }
         .pointerInput(Unit) {
           detectTapGestures(
+            onTap = {
+              if (notificationsExpanded) notificationsExpanded = false
+            },
             onLongPress = { pos ->
               val onClock = clockBounds?.contains(pos) == true
               val onMusic = musicBounds?.contains(pos) == true
-              if (!onClock && !onMusic && sheetPage == 0 && !editorOpen && !settingsOpen) {
+              val onNotification = notificationBounds?.contains(pos) == true
+              if (!onClock && !onMusic && !onNotification && sheetPage == 0 && !editorOpen && !settingsOpen) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                notificationsExpanded = false
                 settingsOpen = true
               }
             }
@@ -854,12 +916,39 @@ internal fun LauncherScreen(
           haptic.performHapticFeedback(HapticFeedbackType.LongPress)
           settingsOpen = true
         },
+        notificationCounts = dockNotificationCounts,
+        showNotificationBadges = dockBadgesEnabled,
         modifier =
           Modifier.align(Alignment.BottomCenter)
             .navigationBarsPadding()
             .width(d(CARD_W))
             .padding(bottom = d(36f)),
       )
+
+      if (notificationGroups.isNotEmpty()) {
+        NotificationStack(
+          groups = notificationGroups,
+          expanded = notificationsExpanded,
+          hasMusic = musicVisible,
+          availableAbovePx = availableAboveMusicPx,
+          backdrop = backdrop,
+          material = glassMaterial,
+          darkMode = darkMode,
+          d = d,
+          t = t,
+          onExpandChange = { notificationsExpanded = it },
+          onOpen = { group -> NotificationRepository.openLatest(context, group) },
+          onClearGroup = { group -> NotificationRepository.clearGroup(group) },
+          onClearAll = {
+            NotificationRepository.clearAll()
+            notificationsExpanded = false
+          },
+          onBoundsChange = { bounds -> notificationBounds = bounds },
+          modifier =
+            Modifier.align(Alignment.BottomCenter)
+              .offset { IntOffset(0, -animatedStackInsetPx.roundToInt()) },
+        )
+      }
 
       if (sheetPage != 0) {
         ModalBottomSheet(
@@ -974,6 +1063,31 @@ internal fun LauncherScreen(
           onAiPackageChange = ::updateAiPackage,
           startAiPicker = aiPickerAutoOpen,
           onAiPickerConsumed = { aiPickerAutoOpen = false },
+          notificationsEnabled = notificationsEnabled,
+          onNotificationsEnabledChange = { value ->
+            notificationsEnabled = value
+            prefs.edit().putBoolean("notif_home_enabled", value).apply()
+          },
+          dockBadgesEnabled = dockBadgesEnabled,
+          onDockBadgesEnabledChange = { value ->
+            dockBadgesEnabled = value
+            prefs.edit().putBoolean("notif_dock_badge", value).apply()
+          },
+          hideOngoingNotifications = hideOngoingNotifications,
+          onHideOngoingNotificationsChange = { value ->
+            hideOngoingNotifications = value
+            prefs.edit().putBoolean("notif_hide_ongoing", value).apply()
+          },
+          privacyNotifications = privacyNotifications,
+          onPrivacyNotificationsChange = { value ->
+            privacyNotifications = value
+            prefs.edit().putBoolean("notif_privacy", value).apply()
+          },
+          showSilentNotifications = showSilentNotifications,
+          onShowSilentNotificationsChange = { value ->
+            showSilentNotifications = value
+            prefs.edit().putBoolean("notif_show_silent", value).apply()
+          },
         )
       }
 
@@ -1031,10 +1145,24 @@ internal fun LauncherScreen(
               PermissionStep(
                 index = "3",
                 title = "通知使用权",
-                description = "用于读取系统媒体会话，在桌面显示音乐卡片的歌曲信息、歌词与控制按钮。",
+                description = "用于读取系统媒体会话与系统通知，在桌面显示音乐卡片和主屏通知胶囊；未授权时两者都不会出现。",
                 granted = notificationAccess,
                 actionLabel = "去开启",
                 onAction = { MusicRepository.openAccessSettings(context) },
+                note =
+                  if (notificationAccess && !notificationBadgesEnabled) {
+                    "系统通知圆点当前未开启，Dock 上的未读角标可能无法显示，可前往系统设置开启。"
+                  } else {
+                    null
+                  },
+                secondaryLabel =
+                  if (notificationAccess && !notificationBadgesEnabled) "前往系统通知设置" else null,
+                onSecondary =
+                  if (notificationAccess && !notificationBadgesEnabled) {
+                    { openAppNotificationSettings(context) }
+                  } else {
+                    null
+                  },
               ),
             ),
           onFinish = {

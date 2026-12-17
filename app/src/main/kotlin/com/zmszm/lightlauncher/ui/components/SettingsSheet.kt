@@ -121,6 +121,16 @@ internal fun SettingsSheet(
   onAiPackageChange: (String?) -> Unit = {},
   startAiPicker: Boolean = false,
   onAiPickerConsumed: () -> Unit = {},
+  notificationsEnabled: Boolean = true,
+  onNotificationsEnabledChange: (Boolean) -> Unit = {},
+  dockBadgesEnabled: Boolean = true,
+  onDockBadgesEnabledChange: (Boolean) -> Unit = {},
+  hideOngoingNotifications: Boolean = true,
+  onHideOngoingNotificationsChange: (Boolean) -> Unit = {},
+  privacyNotifications: Boolean = false,
+  onPrivacyNotificationsChange: (Boolean) -> Unit = {},
+  showSilentNotifications: Boolean = false,
+  onShowSilentNotificationsChange: (Boolean) -> Unit = {},
 ) {
   Column(
     modifier =
@@ -191,6 +201,55 @@ internal fun SettingsSheet(
       onAiPackageChange = onAiPackageChange,
       startAiPicker = startAiPicker,
       onAiPickerConsumed = onAiPickerConsumed,
+    )
+
+    // ---------------- 主屏通知 ----------------
+    Spacer(Modifier.height(d(20f)))
+    Text(text = "主屏通知", fontSize = t(12f), fontWeight = FontWeight.SemiBold, color = P.subInk)
+    Spacer(Modifier.height(d(8f)))
+    ToggleRow(
+      d = d,
+      t = t,
+      title = "主屏通知预览",
+      subtitle = "在首屏显示通知胶囊堆叠",
+      checked = notificationsEnabled,
+      onToggle = { onNotificationsEnabledChange(!notificationsEnabled) },
+    )
+    Spacer(Modifier.height(d(8f)))
+    ToggleRow(
+      d = d,
+      t = t,
+      title = "Dock 通知圆点",
+      subtitle = "在首屏导航图标右上角显示未读数量角标",
+      checked = dockBadgesEnabled,
+      onToggle = { onDockBadgesEnabledChange(!dockBadgesEnabled) },
+    )
+    Spacer(Modifier.height(d(8f)))
+    ToggleRow(
+      d = d,
+      t = t,
+      title = "隐藏常驻通知",
+      subtitle = "过滤常驻或进行中的通知",
+      checked = hideOngoingNotifications,
+      onToggle = { onHideOngoingNotificationsChange(!hideOngoingNotifications) },
+    )
+    Spacer(Modifier.height(d(8f)))
+    ToggleRow(
+      d = d,
+      t = t,
+      title = "隐藏通知内容（隐私模式）",
+      subtitle = "摘要统一显示为「新通知」",
+      checked = privacyNotifications,
+      onToggle = { onPrivacyNotificationsChange(!privacyNotifications) },
+    )
+    Spacer(Modifier.height(d(8f)))
+    ToggleRow(
+      d = d,
+      t = t,
+      title = "展示静默通知",
+      subtitle = "显示低重要度或静默通知",
+      checked = showSilentNotifications,
+      onToggle = { onShowSilentNotificationsChange(!showSilentNotifications) },
     )
 
     // ---------------- 权限 ----------------

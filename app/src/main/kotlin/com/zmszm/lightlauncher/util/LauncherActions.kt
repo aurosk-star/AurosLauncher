@@ -61,6 +61,29 @@ internal fun openAppDetails(context: Context, packageName: String) {
   )
 }
 
+internal fun systemNotificationBadgesEnabled(context: Context): Boolean =
+  try {
+    Settings.Secure.getInt(context.contentResolver, "notification_badging", 1) != 0
+  } catch (_: Exception) {
+    true
+  }
+
+internal fun openAppNotificationSettings(context: Context) {
+  try {
+    context.startActivity(
+      Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+  } catch (_: Exception) {
+    try {
+      context.startActivity(
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      )
+    } catch (_: Exception) {}
+  }
+}
+
 internal fun openHomeSettings(context: Context) {
   context.startFirst(
     Intent("android.settings.HOME_SETTINGS"),

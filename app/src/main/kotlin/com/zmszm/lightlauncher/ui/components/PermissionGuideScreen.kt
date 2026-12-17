@@ -68,7 +68,7 @@ internal fun PermissionGuideScreen(
     }
     Spacer(Modifier.height(d(8f)))
     Text(
-      text = "按步骤完成以下授权，轻桌面可以正常显示壁纸玻璃、天气和音乐卡片。已完成 $doneCount / ${steps.size}",
+      text = "按步骤完成以下授权，轻桌面可以正常显示壁纸玻璃、天气、音乐卡片和主屏通知。已完成 $doneCount / ${steps.size}",
       fontSize = t(12f),
       color = P.subInk,
       lineHeight = t(17f),
