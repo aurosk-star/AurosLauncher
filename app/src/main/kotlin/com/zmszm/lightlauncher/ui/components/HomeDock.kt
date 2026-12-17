@@ -28,25 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.Shadow
 import com.zmszm.lightlauncher.model.AppEntry
 
 internal data class DockSlot(val app: AppEntry, val iconKey: String)
@@ -211,60 +201,5 @@ private fun DockItem(
       textAlign = TextAlign.Center,
       modifier = Modifier.padding(horizontal = d(1f)),
     )
-  }
-}
-
-/** Reuses the music card's Kyant0 Backdrop glass parameters so both surfaces share one material. */
-@Composable
-internal fun glassSurface(
-  backdrop: Backdrop,
-  material: GlassParams?,
-  darkMode: Boolean,
-  shape: Shape,
-  d: (Float) -> Dp,
-): Modifier {
-  val density = LocalDensity.current
-  return if (material != null) {
-    Modifier.drawBackdrop(
-      backdrop = backdrop,
-      shape = { shape },
-      effects = {
-        if (material.vibrant) vibrancy()
-        if (material.blurDp > 0f) blur(with(density) { d(material.blurDp).toPx() })
-        if (material.lensHeightDp > 0f && material.lensAmountDp > 0f) {
-          lens(
-            with(density) { d(material.lensHeightDp).toPx() },
-            with(density) { d(material.lensAmountDp).toPx() },
-          )
-        }
-      },
-      highlight = {
-        Highlight(
-          width = d(1f),
-          blurRadius = d(0.5f),
-          alpha = if (darkMode) 0.55f else 0.45f,
-        )
-      },
-      shadow = {
-        Shadow(
-          radius = d(18f),
-          offset = DpOffset(0.dp, d(5f)),
-          color = Color.Black.copy(alpha = if (darkMode) 0.24f else 0.14f),
-        )
-      },
-      onDrawSurface = {
-        val tint =
-          if (darkMode) Color.Black.copy(alpha = material.tintDark)
-          else Color.White.copy(alpha = material.tintLight)
-        drawRect(tint)
-      },
-    )
-  } else {
-    Modifier
-      .clip(shape)
-      .background(
-        if (darkMode) Color(0xFF1B1C20).copy(alpha = 0.92f)
-        else Color(0xFFF3F3F7).copy(alpha = 0.94f)
-      )
   }
 }

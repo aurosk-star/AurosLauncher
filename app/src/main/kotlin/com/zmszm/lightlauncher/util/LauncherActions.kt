@@ -5,7 +5,6 @@ import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
@@ -83,15 +82,21 @@ internal fun isDefaultHome(context: Context): Boolean {
 internal fun isRemovableApp(context: Context, packageName: String): Boolean =
   try {
     val info = context.packageManager.getApplicationInfo(packageName, 0)
-    (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0 ||
-      (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+    (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 ||
+      (info.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
   } catch (_: Exception) {
     false
   }
 
 internal fun uninstallApp(context: Context, packageName: String) {
   val uri = Uri.parse("package:$packageName")
-  if (!context.startFirst(Intent(Intent.ACTION_DELETE, uri))) context.toast("无法卸载该应用")
+  val ok =
+    context.startFirst(
+      Intent(Intent.ACTION_DELETE, uri),
+      Intent(Intent.ACTION_UNINSTALL_PACKAGE, uri),
+      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri),
+    )
+  if (!ok) context.toast("无法打开卸载页面")
 }
 
 internal fun openAlarmClock(context: Context) {

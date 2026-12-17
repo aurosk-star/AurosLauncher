@@ -141,13 +141,17 @@ import com.zmszm.lightlauncher.ui.components.SettingsSheet
 import com.zmszm.lightlauncher.ui.components.ThemeEditorScreen
 import com.zmszm.lightlauncher.ui.components.WeatherLine
 import com.zmszm.lightlauncher.util.isDefaultHome
+import com.zmszm.lightlauncher.util.isRemovableApp
 import com.zmszm.lightlauncher.util.launchApp
 import com.zmszm.lightlauncher.util.openAlarmClock
 import com.zmszm.lightlauncher.util.openAppDetails
 import com.zmszm.lightlauncher.util.openCalendarApp
+import com.zmszm.lightlauncher.util.uninstallApp
 import com.zmszm.lightlauncher.util.openHomeSettings
 import com.zmszm.lightlauncher.util.openWeatherApp
 import com.zmszm.lightlauncher.util.rememberClock
+
+private const val ACTION_WALLPAPER_CHANGED = "android.intent.action.WALLPAPER_CHANGED"
 
 @Composable
 internal fun LauncherScreen(
@@ -349,7 +353,7 @@ internal fun LauncherScreen(
     val receiver =
       object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) {
-          if (intent?.action == Intent.ACTION_WALLPAPER_CHANGED) {
+          if (intent?.action == ACTION_WALLPAPER_CHANGED) {
             wallpaperTick++
           } else {
             refreshTick++
@@ -361,7 +365,7 @@ internal fun LauncherScreen(
         addAction(Intent.ACTION_PACKAGE_ADDED)
         addAction(Intent.ACTION_PACKAGE_REMOVED)
         addAction(Intent.ACTION_PACKAGE_REPLACED)
-        addAction(Intent.ACTION_WALLPAPER_CHANGED)
+        addAction(ACTION_WALLPAPER_CHANGED)
         addDataScheme("package")
       }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1046,12 +1050,17 @@ internal fun LauncherScreen(
     contextMenuApp?.let { app ->
       AppLongPressDialog(
         app = app,
+        canUninstall = remember(app.packageName) { isRemovableApp(context, app.packageName) },
         d = d,
         t = t,
         onDismiss = { contextMenuApp = null },
         onAppInfo = {
           contextMenuApp = null
           openAppDetails(context, app.packageName)
+        },
+        onUninstall = {
+          uninstallApp(context, app.packageName)
+          contextMenuApp = null
         },
       )
     }

@@ -418,16 +418,16 @@ internal object MusicRepository {
     for (key in bundle.keySet()) {
       val lower = key.lowercase()
       val isLyricKey = lower.contains("lyric") || lower.contains("lrc")
-      val value = try { bundle.get(key) } catch (_: Exception) { null }
-      if (value is Bundle) {
-        findLyricInBundle(value, depth + 1)?.let { return it }
+      val nested = try { bundle.getBundle(key) } catch (_: Exception) { null }
+      if (nested != null) {
+        findLyricInBundle(nested, depth + 1)?.let { return it }
         continue
       }
       val text =
-        when (value) {
-          is String -> value
-          is CharSequence -> value.toString()
-          else -> ""
+        try {
+          bundle.getString(key) ?: bundle.getCharSequence(key)?.toString().orEmpty()
+        } catch (_: Exception) {
+          ""
         }
       if (
         text.isNotBlank() &&

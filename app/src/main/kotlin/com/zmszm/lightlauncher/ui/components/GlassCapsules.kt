@@ -6,7 +6,6 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,6 +42,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +73,65 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Shared liquid-glass surface modifier used by the music card and the home dock. */
+@Composable
+internal fun glassSurface(
+  backdrop: Backdrop,
+  material: GlassParams?,
+  darkMode: Boolean,
+  shape: Shape,
+  d: (Float) -> Dp,
+  shadowRadius: Float = 18f,
+  shadowOffsetY: Float = 5f,
+  shadowAlphaDark: Float = 0.24f,
+  shadowAlphaLight: Float = 0.14f,
+): Modifier {
+  val density = LocalDensity.current
+  return if (material != null) {
+    Modifier.drawBackdrop(
+      backdrop = backdrop,
+      shape = { shape },
+      effects = {
+        if (material.vibrant) vibrancy()
+        if (material.blurDp > 0f) blur(with(density) { d(material.blurDp).toPx() })
+        if (material.lensHeightDp > 0f && material.lensAmountDp > 0f) {
+          lens(
+            with(density) { d(material.lensHeightDp).toPx() },
+            with(density) { d(material.lensAmountDp).toPx() },
+          )
+        }
+      },
+      highlight = {
+        Highlight(
+          width = d(1f),
+          blurRadius = d(0.5f),
+          alpha = if (darkMode) 0.55f else 0.45f,
+        )
+      },
+      shadow = {
+        Shadow(
+          radius = d(shadowRadius),
+          offset = DpOffset(0.dp, d(shadowOffsetY)),
+          color = Color.Black.copy(alpha = if (darkMode) shadowAlphaDark else shadowAlphaLight),
+        )
+      },
+      onDrawSurface = {
+        val tint =
+          if (darkMode) Color.Black.copy(alpha = material.tintDark)
+          else Color.White.copy(alpha = material.tintLight)
+        drawRect(tint)
+      },
+    )
+  } else {
+    Modifier
+      .clip(shape)
+      .background(
+        if (darkMode) Color(0xFF1B1C20).copy(alpha = 0.92f)
+        else Color(0xFFF3F3F7).copy(alpha = 0.94f)
+      )
+  }
+}
 
 /** Tuning parameters for a [drawBackdrop] glass surface, mapped from the user's glass style choice. */
 internal data class GlassParams(
@@ -250,46 +309,17 @@ internal fun GlassActionCluster(
         val top = baseMusicY + musicPos.y * unitPx
         val cardShape = remember(d) { RoundedCornerShape(d(26f)) }
         val surfaceModifier =
-          if (material != null) {
-            Modifier.drawBackdrop(
-              backdrop = backdrop,
-              shape = { cardShape },
-              effects = {
-                if (material.vibrant) vibrancy()
-                if (material.blurDp > 0f) blur(d(material.blurDp).toPx())
-                if (material.lensHeightDp > 0f && material.lensAmountDp > 0f) {
-                  lens(d(material.lensHeightDp).toPx(), d(material.lensAmountDp).toPx())
-                }
-              },
-              highlight = {
-                Highlight(
-                  width = d(1f),
-                  blurRadius = d(0.5f),
-                  alpha = if (darkMode) 0.55f else 0.45f,
-                )
-              },
-              shadow = {
-                Shadow(
-                  radius = d(22f),
-                  offset = DpOffset(0.dp, d(7f)),
-                  color = Color.Black.copy(alpha = if (darkMode) 0.26f else 0.16f),
-                )
-              },
-              onDrawSurface = {
-                val tint =
-                  if (darkMode) Color.Black.copy(alpha = material.tintDark)
-                  else Color.White.copy(alpha = material.tintLight)
-                drawRect(tint)
-              },
-            )
-          } else {
-            Modifier
-              .clip(cardShape)
-              .background(
-                if (darkMode) Color(0xFF1B1C20).copy(alpha = 0.92f)
-                else Color(0xFFF3F3F7).copy(alpha = 0.94f)
-              )
-          }
+          glassSurface(
+            backdrop = backdrop,
+            material = material,
+            darkMode = darkMode,
+            shape = cardShape,
+            d = d,
+            shadowRadius = 22f,
+            shadowOffsetY = 7f,
+            shadowAlphaDark = 0.26f,
+            shadowAlphaLight = 0.16f,
+          )
         Box(
           modifier =
             Modifier.offset { IntOffset(left.roundToInt(), top.roundToInt()) }
