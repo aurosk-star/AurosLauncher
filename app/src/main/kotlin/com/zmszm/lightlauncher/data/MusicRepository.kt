@@ -16,6 +16,8 @@ import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
+import org.json.JSONObject
 
 internal data class NowPlaying(
   val hasAccess: Boolean = true,
@@ -222,7 +224,17 @@ internal object MusicRepository {
     val callback =
       object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-          synchronized(this@MusicRepository) { cachedPs = state }
+          synchronized(this@MusicRepository) {
+            cachedPs = state
+            // Some players deliver lyric lines through PlaybackState.extras; refresh on every change.
+            val metadata =
+              try {
+                controller.metadata
+              } catch (_: Exception) {
+                null
+              }
+            applyMetadata(controller.packageName, metadata)
+          }
         }
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -342,8 +354,9 @@ internal object MusicRepository {
           lyricStaticLine = ""
         } else {
           lyricLines = emptyList()
+          val fallbackSource = unwrapLyricJson(rawLyric) ?: rawLyric
           lyricStaticLine =
-            rawLyric.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+            fallbackSource.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
         }
       }
     }
@@ -382,6 +395,7 @@ internal object MusicRepository {
     if (md != null) {
       val metaKeys =
         listOf(
+          "lyricInfo",
           "android.media.metadata.LYRIC",
           "android.media.metadata.LRC",
           "lyric",
@@ -394,30 +408,38 @@ internal object MusicRepository {
       metaKeys.firstNotNullOfOrNull { md.lyricValue(it) }?.let { return it }
     }
     for (bundle in listOfNotNull(cachedPs?.extras, cachedExtras)) {
-      for (key in bundle.keySet()) {
-        val lower = key.lowercase()
-        val isLyricKey = lower.contains("lyric") || lower.contains("lrc")
-        val value =
-          try {
-            bundle.getString(key) ?: bundle.getCharSequence(key)
-          } catch (_: Exception) {
-            null
-          }
-        val text =
-          when (value) {
-            is String -> value
-            is CharSequence -> if (isLyricKey) value.toString() else ""
-            else -> ""
-          }
-        if (
-          text.isNotBlank() &&
-            (isLyricKey || text.contains("[00:") || (text.contains("[0") && text.contains("]")))
-        ) {
-          return text
-        }
-      }
+      findLyricInBundle(bundle, depth = 0)?.let { return it }
     }
     return ""
+  }
+
+  private fun findLyricInBundle(bundle: Bundle, depth: Int): String? {
+    if (depth > 2) return null
+    for (key in bundle.keySet()) {
+      val lower = key.lowercase()
+      val isLyricKey = lower.contains("lyric") || lower.contains("lrc")
+      val value = try { bundle.get(key) } catch (_: Exception) { null }
+      if (value is Bundle) {
+        findLyricInBundle(value, depth + 1)?.let { return it }
+        continue
+      }
+      val text =
+        when (value) {
+          is String -> value
+          is CharSequence -> value.toString()
+          else -> ""
+        }
+      if (
+        text.isNotBlank() &&
+          (isLyricKey ||
+            text.contains("[00:") ||
+            (text.contains("\"lyric\"") && text.contains("\"t\"")) ||
+            (text.contains("[0") && text.contains("]")))
+      ) {
+        return text
+      }
+    }
+    return null
   }
 
   private fun currentPositionMs(ps: PlaybackState?): Long {
@@ -436,27 +458,159 @@ internal object MusicRepository {
     return lineTs[lineTs.indexOfLast { it.timeMs <= target }.coerceAtLeast(0)].text
   }
 
-  private val lrcTime = Regex("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]")
+  private val lrcTime = Regex("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,4}))?\\]")
+  private val lrcOffset = Regex("\\[offset:\\s*([+-]?\\d+)\\]", RegexOption.IGNORE_CASE)
+  private val krcLine = Regex("^\\[(\\d{1,10}),(\\d{1,10})\\](.*)$")
+  private val inlineWordTag = Regex("<[^>]{1,40}>|\\(\\d+,\\d+(?:,-?\\d+)?\\)")
+
+  private fun cleanLyricText(raw: String): String {
+    val stripped = raw.replace(inlineWordTag, "")
+    return stripped.replace('\u00A0', ' ').trim()
+  }
 
   private fun parseLrc(lrc: String): List<LyricLine> {
     if (lrc.isBlank()) return emptyList()
+    var text = lrc.trim().trimStart('\uFEFF')
+    // NetEase/QQ-style wrapper: {"lyric":"...","songName":"...","artist":"..."}
+    unwrapLyricJson(text)?.let { inner ->
+      if (inner.isNotBlank()) text = inner.trim()
+    }
+    // Some players double-encode the lyric string (literal \n, \") instead of real line breaks.
+    if (text.contains("\\n") || text.contains("\\\"")) {
+      text =
+        text
+          .replace("\\r\\n", "\n")
+          .replace("\\n", "\n")
+          .replace("\\r", "")
+          .replace("\\\"", "\"")
+          .replace("\\/", "/")
+          .replace("\\\\", "\\")
+    }
+
+    val offsetMs = lrcOffset.find(text)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
     val out = ArrayList<LyricLine>()
-    lrc.lineSequence().forEach { raw ->
+    text.lineSequence().forEach { raw ->
+      val line = raw.trim().trimStart('\uFEFF')
+      if (line.isEmpty()) return@forEach
+
+      // NetEase line-synced JSON: {"t":416,"c":[{"tx":"作曲 "},{"tx":"CMJ"}]}
+      if (line.startsWith("{")) {
+        parseJsonLyricLine(line)?.let { (timeMs, lineText) ->
+          if (lineText.isNotEmpty()) {
+            out.add(LyricLine((timeMs - offsetMs).coerceAtLeast(0L), lineText))
+          }
+        }
+        return@forEach
+      }
+
+      // Standard LRC (possibly several timestamps on one line).
       val times =
-        lrcTime.findAll(raw)
+        lrcTime.findAll(line)
           .map { m ->
             val min = m.groupValues[1].toLongOrNull() ?: 0L
             val sec = m.groupValues[2].toLongOrNull() ?: 0L
-            val frac = m.groupValues.getOrNull(3).orEmpty().padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+            val fracRaw = m.groupValues.getOrNull(3).orEmpty()
+            val frac =
+              when (fracRaw.length) {
+                0 -> 0L
+                1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+                2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+                3 -> fracRaw.toLongOrNull() ?: 0L
+                else -> (fracRaw.take(3).toLongOrNull() ?: 0L)
+              }
             (min * 60L + sec) * 1000L + frac
           }
           .toList()
-      if (times.isEmpty()) return@forEach
-      val text = raw.replace(lrcTime, "").trim()
-      if (text.isEmpty()) return@forEach
-      times.forEach { out.add(LyricLine(it, text)) }
+      if (times.isNotEmpty()) {
+        val lineText = cleanLyricText(line.replace(lrcTime, ""))
+        if (lineText.isNotEmpty()) {
+          times.forEach { out.add(LyricLine((it - offsetMs).coerceAtLeast(0L), lineText)) }
+        }
+        return@forEach
+      }
+
+      // KRC / QRC: [startMs,durationMs]<0,120,0>char...
+      val krc = krcLine.matchEntire(line)
+      if (krc != null) {
+        val start = krc.groupValues[1].toLongOrNull() ?: return@forEach
+        val lineText = cleanLyricText(krc.groupValues[3])
+        if (lineText.isNotEmpty()) {
+          out.add(LyricLine((start - offsetMs).coerceAtLeast(0L), lineText))
+        }
+        return@forEach
+      }
+
+      // Metadata tags like [ti:...], [ar:...], [al:...] are ignored.
     }
-    out.sortBy { it.timeMs }
+    if (out.isNotEmpty()) out.sortBy { it.timeMs }
     return out
+  }
+
+  private fun unwrapLyricJson(raw: String): String? {
+    val trimmed = raw.trim()
+    if (!trimmed.startsWith("{")) return null
+    val obj =
+      try {
+        JSONObject(trimmed)
+      } catch (_: Exception) {
+        return null
+      }
+    val lyricKeys = listOf("lyric", "lrc", "lyrics", "lyricInfo", "klyric", "qrc", "yrc", "content", "text")
+    for (key in lyricKeys) {
+      val value = obj.optString(key, "")
+      if (value.isNotBlank() && (value.contains("[") || value.contains("\"t\"") || value.contains("{"))) {
+        return value
+      }
+    }
+    val keys = obj.keys()
+    while (keys.hasNext()) {
+      val key = keys.next()
+      val value = obj.opt(key)
+      if (value is JSONObject) {
+        unwrapLyricJson(value.toString())?.let { return it }
+      }
+    }
+    return null
+  }
+
+  private fun parseJsonLyricLine(line: String): Pair<Long, String>? {
+    val obj =
+      try {
+        JSONObject(line)
+      } catch (_: Exception) {
+        return null
+      }
+    val timeMs =
+      firstLong(obj, listOf("t", "time", "start", "startTime", "timeMs")) ?: return null
+    val content = obj.opt("c") ?: obj.opt("text") ?: obj.opt("tx") ?: obj.opt("lyric")
+    val text =
+      when (content) {
+        is JSONArray -> {
+          buildString {
+            for (i in 0 until content.length()) {
+              when (val item = content.opt(i)) {
+                is JSONObject ->
+                  append(item.optString("tx").ifEmpty { item.optString("text") })
+                is String -> append(item)
+                else -> {}
+              }
+            }
+          }
+        }
+        is JSONObject -> content.optString("tx").ifEmpty { content.optString("text") }
+        is String -> content
+        else -> ""
+      }
+    return timeMs to cleanLyricText(text)
+  }
+
+  private fun firstLong(obj: JSONObject, keys: List<String>): Long? {
+    for (key in keys) {
+      if (obj.has(key) && !obj.isNull(key)) {
+        val value = obj.optLong(key, Long.MIN_VALUE)
+        if (value != Long.MIN_VALUE) return value
+      }
+    }
+    return null
   }
 }

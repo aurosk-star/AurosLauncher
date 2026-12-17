@@ -32,6 +32,8 @@ internal const val PATH_INFO =
   "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
 internal const val PATH_DELETE = "M6 7h12l-1 13H7L6 7zm3-4h6l1 2h4v2H4V5h4l1-2z"
 internal const val PATH_CHECK = "M5 12.5l4.5 4.5L19 7"
+internal const val PATH_SEARCH = "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.4 15.4L21 21"
+internal const val PATH_CLOSE = "M6 6l12 12M18 6L6 18"
 internal const val PATH_CLOUD =
   "M6 18h11.5a3.8 3.8 0 0 0 .4-7.6 5.6 5.6 0 0 0-10.6-1.2A4.2 4.2 0 0 0 6 18z"
 

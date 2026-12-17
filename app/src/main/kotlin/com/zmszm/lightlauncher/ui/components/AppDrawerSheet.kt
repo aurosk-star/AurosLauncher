@@ -1,27 +1,40 @@
 package com.zmszm.lightlauncher.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -31,12 +44,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +77,19 @@ internal fun AppDrawerSheet(
   onLaunch: (AppEntry) -> Unit,
   onLongPress: (AppEntry) -> Unit,
 ) {
+  var query by remember { mutableStateOf("") }
+  val filteredApps =
+    remember(apps, query) {
+      val q = query.trim()
+      if (q.isEmpty()) {
+        apps
+      } else {
+        apps.filter {
+          it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
+        }
+      }
+    }
+  val focusManager = LocalFocusManager.current
   Column(
     modifier =
       Modifier.fillMaxWidth().fillMaxHeight(0.82f).navigationBarsPadding().padding(horizontal = d(20f))
@@ -68,18 +97,81 @@ internal fun AppDrawerSheet(
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(text = "全部应用", fontSize = t(22f), fontWeight = FontWeight.Bold, color = P.ink)
     }
-    Spacer(Modifier.height(d(6f)))
-    AppGridCanvas(
-      d = d,
-      t = t,
-      apps = apps,
-      iconStyleKey = iconStyleKey,
-      iconShapeKey = iconShapeKey,
-      darkMode = darkMode,
-      onLaunch = onLaunch,
-      onLongPress = onLongPress,
-      modifier = Modifier.fillMaxWidth().weight(1f),
-    )
+    Spacer(Modifier.height(d(8f)))
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .height(d(42f))
+          .clip(RoundedCornerShape(50))
+          .background(P.actionBg)
+          .border(d(1f), P.actionBorder, RoundedCornerShape(50))
+          .padding(horizontal = d(12f)),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      SvgIcon(PATH_SEARCH, P.subInk, Modifier.size(d(17f)), stroke = 2f)
+      Spacer(Modifier.width(d(8f)))
+      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        if (query.isEmpty()) {
+          Text(
+            text = "搜索应用",
+            fontSize = t(14f),
+            fontWeight = FontWeight.Medium,
+            color = P.subInk.copy(alpha = 0.75f),
+            maxLines = 1,
+          )
+        }
+        BasicTextField(
+          value = query,
+          onValueChange = { query = it },
+          modifier = Modifier.fillMaxWidth(),
+          singleLine = true,
+          textStyle = TextStyle(color = P.ink, fontSize = t(14f), fontWeight = FontWeight.Medium),
+          cursorBrush = SolidColor(P.ink),
+          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+          keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        )
+      }
+      if (query.isNotEmpty()) {
+        Box(
+          modifier =
+            Modifier.size(d(26f))
+              .clip(RoundedCornerShape(50))
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+              ) { query = "" },
+          contentAlignment = Alignment.Center,
+        ) {
+          SvgIcon(PATH_CLOSE, P.subInk, Modifier.size(d(15f)), stroke = 2.2f)
+        }
+      }
+    }
+    Spacer(Modifier.height(d(4f)))
+    if (filteredApps.isEmpty()) {
+      Box(
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "未找到应用",
+          fontSize = t(14f),
+          fontWeight = FontWeight.Medium,
+          color = P.subInk,
+        )
+      }
+    } else {
+      AppGridCanvas(
+        d = d,
+        t = t,
+        apps = filteredApps,
+        iconStyleKey = iconStyleKey,
+        iconShapeKey = iconShapeKey,
+        darkMode = darkMode,
+        onLaunch = onLaunch,
+        onLongPress = onLongPress,
+        modifier = Modifier.fillMaxWidth().weight(1f),
+      )
+    }
   }
 }
 
@@ -102,6 +194,7 @@ private fun AppGridCanvas(
 ) {
   val density = LocalDensity.current
   val scrollState = rememberScrollState()
+  LaunchedEffect(apps) { scrollState.scrollTo(0) }
   val rows = (apps.size + 3) / 4
 
   val padTop = d(10f)
