@@ -53,16 +53,7 @@ internal fun PermissionGuideScreen(
 ) {
   val doneCount = steps.count { it.granted }
   val allGranted = doneCount == steps.size
-  Column(
-    modifier =
-      Modifier.fillMaxSize()
-        .background(P.sheet)
-        .statusBarsPadding()
-        .verticalScroll(rememberScrollState())
-        .navigationBarsPadding()
-        .padding(horizontal = d(20f))
-        .padding(top = d(10f), bottom = d(24f))
-  ) {
+  SheetPageScaffold(d = d) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(text = "权限引导", fontSize = t(22f), fontWeight = FontWeight.Bold, color = P.ink)
     }

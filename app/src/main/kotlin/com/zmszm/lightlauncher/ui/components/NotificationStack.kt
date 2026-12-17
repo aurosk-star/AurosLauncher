@@ -16,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -194,8 +193,6 @@ internal fun NotificationStack(
                   t = t,
                   onClick = { onOpen(rowGroup) },
                   onSwipeUp = { onClearGroup(pinnedGroup) },
-                  swipeUpEnabled = false,
-                  swipeHorizontal = true,
                 )
               }
               items(
@@ -213,8 +210,6 @@ internal fun NotificationStack(
                   t = t,
                   onClick = { onOpen(rowGroup) },
                   onSwipeUp = { onClearGroup(group) },
-                  swipeUpEnabled = false,
-                  swipeHorizontal = true,
                 )
               }
             }
@@ -233,7 +228,6 @@ internal fun NotificationStack(
                     t = t,
                     onClick = { onOpen(rowGroup) },
                     onSwipeUp = { onClearGroup(group) },
-                    swipeUpEnabled = true,
                   )
                 }
               }
@@ -395,13 +389,9 @@ private fun InteractiveNotificationCapsule(
   onClick: () -> Unit,
   onSwipeUp: () -> Unit,
   modifier: Modifier = Modifier,
-  swipeUpEnabled: Boolean = true,
-  swipeHorizontal: Boolean = false,
 ) {
   val shape = remember(d) { RoundedCornerShape(d(23f)) }
-  var dragY by remember(group.latestKey) { mutableFloatStateOf(0f) }
   var dragX by remember(group.latestKey) { mutableFloatStateOf(0f) }
-  val swipeThresholdPx = with(LocalDensity.current) { d(26f).toPx() }
   val horizontalThresholdPx = with(LocalDensity.current) { d(56f).toPx() }
   Box(
     modifier =
@@ -410,61 +400,27 @@ private fun InteractiveNotificationCapsule(
         .height(d(46f))
         .graphicsLayer {
           translationX = dragX
-          translationY = dragY
-          val fade =
-            when {
-              dragX != 0f -> abs(dragX) / (horizontalThresholdPx * 1.8f)
-              dragY < 0f -> -dragY / (swipeThresholdPx * 4f)
-              else -> 0f
-            }
-          alpha = (1f - fade).coerceIn(0.35f, 1f)
+          alpha = (1f - abs(dragX) / (horizontalThresholdPx * 1.8f)).coerceIn(0.35f, 1f)
         }
         .then(glassSurface(backdrop, material, darkMode, shape, d))
-        .then(
-          when {
-            swipeHorizontal -> {
-              Modifier.pointerInput(group.latestKey) {
-                detectHorizontalDragGestures(
-                  onDragStart = { dragX = 0f },
-                  onHorizontalDrag = { change, amount ->
-                    change.consume()
-                    dragX = (dragX + amount).coerceIn(-horizontalThresholdPx * 2.2f, horizontalThresholdPx * 2.2f)
-                  },
-                  onDragEnd = {
-                    if (abs(dragX) > horizontalThresholdPx) {
-                      dragX = 0f
-                      onSwipeUp()
-                    } else {
-                      dragX = 0f
-                    }
-                  },
-                  onDragCancel = { dragX = 0f },
-                )
+        .pointerInput(group.latestKey) {
+          detectHorizontalDragGestures(
+            onDragStart = { dragX = 0f },
+            onHorizontalDrag = { change, amount ->
+              change.consume()
+              dragX = (dragX + amount).coerceIn(-horizontalThresholdPx * 2.2f, horizontalThresholdPx * 2.2f)
+            },
+            onDragEnd = {
+              if (abs(dragX) > horizontalThresholdPx) {
+                dragX = 0f
+                onSwipeUp()
+              } else {
+                dragX = 0f
               }
-            }
-            swipeUpEnabled -> {
-              Modifier.pointerInput(group.latestKey) {
-                detectVerticalDragGestures(
-                  onDragStart = { dragY = 0f },
-                  onVerticalDrag = { change, amount ->
-                    change.consume()
-                    dragY = (dragY + amount).coerceIn(-swipeThresholdPx * 2.4f, 0f)
-                  },
-                  onDragEnd = {
-                    if (dragY < -swipeThresholdPx) {
-                      dragY = 0f
-                      onSwipeUp()
-                    } else {
-                      dragY = 0f
-                    }
-                  },
-                  onDragCancel = { dragY = 0f },
-                )
-              }
-            }
-            else -> Modifier
-          }
-        )
+            },
+            onDragCancel = { dragX = 0f },
+          )
+        }
         .pointerInput(group.latestKey) {
           detectTapGestures(onTap = { onClick() })
         },
