@@ -118,6 +118,7 @@ import com.zmszm.lightlauncher.data.locationPermission
 import com.zmszm.lightlauncher.data.readCachedWeather
 import com.zmszm.lightlauncher.data.saveCachedWeather
 import com.zmszm.lightlauncher.data.LEGACY_STORAGE_PERMISSION
+import com.zmszm.lightlauncher.data.isLegacyStorageGranted
 import com.zmszm.lightlauncher.data.needsLegacyStoragePermission
 import com.zmszm.lightlauncher.data.wallpaperPermissions
 import com.zmszm.lightlauncher.model.AppEntry
@@ -214,6 +215,7 @@ internal fun LauncherScreen(
   var customWallpaperStamp by remember { mutableStateOf(-1L) }
   var wallpaperTick by remember { mutableIntStateOf(0) }
   var canReadWallpaper by remember { mutableStateOf(hasWallpaperPermission(context)) }
+  var legacyStorageGranted by remember { mutableStateOf(isLegacyStorageGranted(context)) }
   var weather by remember { mutableStateOf(readCachedWeather(prefs)) }
   var weatherTick by remember { mutableIntStateOf(0) }
   var canLocate by remember { mutableStateOf(hasLocationPermission(context)) }
@@ -252,6 +254,7 @@ internal fun LauncherScreen(
 
   val requestLegacyStoragePermission =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      legacyStorageGranted = isLegacyStorageGranted(context)
       if (granted || hasWallpaperPermission(context)) {
         canReadWallpaper = true
         wallpaperTick++
@@ -262,6 +265,7 @@ internal fun LauncherScreen(
     rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
       val granted = result.values.any { it } || hasWallpaperPermission(context)
       canReadWallpaper = granted
+      legacyStorageGranted = isLegacyStorageGranted(context)
       if (granted) wallpaperTick++
       // Android 13+ wallpapers pixels need legacy storage permission on some ROMs; ask separately
       // after the media dialog so the photos prompt is not affected.
@@ -296,6 +300,7 @@ internal fun LauncherScreen(
         if (event == Lifecycle.Event.ON_RESUME) {
           isDefault = isDefaultHome(context)
           canReadWallpaper = hasWallpaperPermission(context)
+          legacyStorageGranted = isLegacyStorageGranted(context)
           canLocate = hasLocationPermission(context)
           notificationAccess = MusicRepository.hasAccess(context)
           reloadThemePrefs()
@@ -412,6 +417,16 @@ internal fun LauncherScreen(
   LaunchedEffect(Unit) {
     val missing = !canReadWallpaper || !canLocate || !notificationAccess
     if (missing) guideOpen = true
+  }
+
+  // Refresh live permission state whenever the guide is opened so external changes show immediately.
+  LaunchedEffect(guideOpen) {
+    if (guideOpen) {
+      canReadWallpaper = hasWallpaperPermission(context)
+      legacyStorageGranted = isLegacyStorageGranted(context)
+      canLocate = hasLocationPermission(context)
+      notificationAccess = MusicRepository.hasAccess(context)
+    }
   }
 
   // Keep Back on Home when no sheet is open; sheets handle Back themselves.
@@ -834,7 +849,14 @@ internal fun LauncherScreen(
               PermissionStep(
                 index = "1",
                 title = "壁纸与照片权限",
-                description = "用于读取系统壁纸并给液态玻璃卡片采样；未授权时玻璃会使用壁纸主色调回退。",
+                description =
+                  when {
+                    legacyStorageGranted ->
+                      "已获得存储权限，可读取系统壁纸，玻璃卡片使用真实壁纸模糊与折射采样。"
+                    canReadWallpaper ->
+                      "当前为壁纸主色调回退：Android 13+ 系统未授予存储权限（READ_EXTERNAL_STORAGE），无法读取壁纸像素。"
+                    else -> "用于读取系统壁纸并给液态玻璃卡片采样；未授权时玻璃会使用壁纸主色调回退。"
+                  },
                 granted = canReadWallpaper,
                 actionLabel = "去授权",
                 onAction = {
@@ -842,9 +864,14 @@ internal fun LauncherScreen(
                     requestWallpaperPermission.launch(wallpaperPermissions())
                   } catch (_: Exception) {}
                 },
-                note = "Android 13+ 若系统只授予照片权限，可尝试下方存储权限申请以获得真实壁纸模糊。",
+                note =
+                  if (!legacyStorageGranted) {
+                    "若系统不弹存储权限窗口，可通过 ADB/root 授予 READ_EXTERNAL_STORAGE；授予后返回桌面会自动刷新为真实壁纸模糊。"
+                  } else {
+                    null
+                  },
                 secondaryLabel =
-                  if (needsLegacyStoragePermission(context)) "额外申请存储权限" else null,
+                  if (needsLegacyStoragePermission(context)) "申请存储权限（READ_EXTERNAL_STORAGE）" else null,
                 onSecondary =
                   if (needsLegacyStoragePermission(context)) {
                     {

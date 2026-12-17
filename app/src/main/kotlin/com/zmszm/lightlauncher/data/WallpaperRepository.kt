@@ -31,10 +31,12 @@ internal fun wallpaperPermissions(): Array<String> =
 
 internal const val LEGACY_STORAGE_PERMISSION = Manifest.permission.READ_EXTERNAL_STORAGE
 
+internal fun isLegacyStorageGranted(context: Context): Boolean =
+  ContextCompat.checkSelfPermission(context, LEGACY_STORAGE_PERMISSION) == PackageManager.PERMISSION_GRANTED
+
 /** Android 13+ also needs legacy READ_EXTERNAL_STORAGE for direct WallpaperManager pixel access. */
 internal fun needsLegacyStoragePermission(context: Context): Boolean =
-  Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-    ContextCompat.checkSelfPermission(context, LEGACY_STORAGE_PERMISSION) != PackageManager.PERMISSION_GRANTED
+  Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isLegacyStorageGranted(context)
 
 internal fun hasWallpaperPermission(context: Context): Boolean {
   val perms =
