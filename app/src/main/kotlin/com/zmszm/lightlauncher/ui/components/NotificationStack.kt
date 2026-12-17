@@ -98,7 +98,21 @@ internal fun NotificationStack(
 
   val compactThresholdPx = with(density) { d(66f).toPx() }
   val collapsedSingle = hasMusic && availableAbovePx < compactThresholdPx
-  val layerCount = if (expanded) 0 else groups.size.coerceAtMost(if (hasMusic) 2 else 3)
+  val maxLayers = if (hasMusic) 2 else 3
+  val collapsedLayers =
+    groups
+      .flatMap { group ->
+        val entries =
+          group.recent
+            .take(3)
+            .ifEmpty {
+              listOf(NotificationRecent(group.latestSummary, group.latestKey, group.latestWhenMs))
+            }
+        entries.map { entry -> group to entry }
+      }
+      .sortedByDescending { it.second.whenMs }
+      .take(maxLayers)
+  val layerCount = if (expanded) 0 else collapsedLayers.size
 
   Box(
     modifier =
@@ -257,10 +271,12 @@ internal fun NotificationStack(
           )
         Box(modifier = Modifier.width(d(CARD_W)).height(stackHeight)) {
           for (index in layerCount - 1 downTo 0) {
-            val group = groups.getOrNull(index) ?: continue
-            key(group.packageName) {
+            val (group, entry) = collapsedLayers.getOrNull(index) ?: continue
+            val rowGroup =
+              group.copy(latestSummary = entry.summary, latestKey = entry.key, latestWhenMs = entry.whenMs)
+            key(group.packageName, entry.key, entry.whenMs) {
               NotificationLayer(
-                group = group,
+                group = rowGroup,
                 layerIndex = index,
                 isTop = index == 0,
                 backdrop = backdrop,
