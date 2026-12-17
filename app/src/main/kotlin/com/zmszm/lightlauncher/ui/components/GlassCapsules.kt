@@ -93,7 +93,7 @@ internal fun glassParamsFor(styleKey: String): GlassParams? =
     else -> GlassParams(blurDp = 8f, lensHeightDp = 14f, lensAmountDp = 24f, tintDark = 0.26f, tintLight = 0.30f, vibrant = true)
   }
 
-private const val CARD_W = 348f
+internal const val CARD_W = 348f
 private const val CARD_H = 156f
 private const val GRID_ROWS = 5
 

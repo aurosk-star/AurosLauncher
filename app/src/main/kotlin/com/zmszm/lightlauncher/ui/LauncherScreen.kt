@@ -128,6 +128,7 @@ import com.zmszm.lightlauncher.model.AppEntry
 import com.zmszm.lightlauncher.model.LoadedWallpaper
 import com.zmszm.lightlauncher.ui.components.AppDrawerSheet
 import com.zmszm.lightlauncher.ui.components.AppLongPressDialog
+import com.zmszm.lightlauncher.ui.components.CARD_W
 import com.zmszm.lightlauncher.ui.components.DockSlot
 import com.zmszm.lightlauncher.ui.components.GlassActionCluster
 import com.zmszm.lightlauncher.ui.components.GlassParams
@@ -616,7 +617,7 @@ internal fun LauncherScreen(
     val screenHpx = with(density) { maxHeight.toPx() }
     val statusTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
     val navBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
-    val dockReserveDp = 82f
+    val dockReserveDp = 96f
 
     // Clock block snaps: 4 equal vertical bands × left / center / right columns.
     fun snapClockToGrid() {
@@ -855,8 +856,8 @@ internal fun LauncherScreen(
         modifier =
           Modifier.align(Alignment.BottomCenter)
             .navigationBarsPadding()
-            .padding(horizontal = d(18f))
-            .padding(bottom = d(10f)),
+            .width(d(CARD_W))
+            .padding(top = d(6f), bottom = d(24f)),
       )
 
       if (sheetPage != 0) {
