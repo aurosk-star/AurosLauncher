@@ -75,6 +75,7 @@ internal fun AppDrawerSheet(
   darkMode: Boolean,
   onLaunch: (AppEntry) -> Unit,
   onLongPress: (AppEntry) -> Unit,
+  onClose: () -> Unit,
 ) {
   var query by remember { mutableStateOf("") }
   val filteredApps =
@@ -89,88 +90,89 @@ internal fun AppDrawerSheet(
       }
     }
   val focusManager = LocalFocusManager.current
-  Column(
-    modifier =
-      Modifier.fillMaxWidth().fillMaxHeight(0.82f).navigationBarsPadding().padding(horizontal = d(20f))
+  FloatingSheetCard(
+    d = d,
+    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.84f),
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
       Text(text = "全部应用", fontSize = t(22f), fontWeight = FontWeight.Bold, color = P.ink)
-    }
-    Spacer(Modifier.height(d(8f)))
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(d(42f))
-          .clip(RoundedCornerShape(50))
-          .background(P.actionBg)
-          .border(d(1f), P.actionBorder, RoundedCornerShape(50))
-          .padding(horizontal = d(12f)),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      SvgIcon(PATH_SEARCH, P.subInk, Modifier.size(d(17f)), stroke = 2f)
-      Spacer(Modifier.width(d(8f)))
-      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-        if (query.isEmpty()) {
-          Text(
-            text = "搜索应用",
-            fontSize = t(14f),
-            fontWeight = FontWeight.Medium,
-            color = P.subInk.copy(alpha = 0.75f),
-            maxLines = 1,
+      Spacer(Modifier.height(d(10f)))
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(d(44f))
+            .clip(RoundedCornerShape(50))
+            .background(P.ink.copy(alpha = 0.06f))
+            .padding(horizontal = d(14f)),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        SvgIcon(PATH_SEARCH, P.subInk, Modifier.size(d(17f)), stroke = 2f)
+        Spacer(Modifier.width(d(8f)))
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+          if (query.isEmpty()) {
+            Text(
+              text = "搜索应用",
+              fontSize = t(14f),
+              fontWeight = FontWeight.Medium,
+              color = P.subInk.copy(alpha = 0.75f),
+              maxLines = 1,
+            )
+          }
+          BasicTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle = TextStyle(color = P.ink, fontSize = t(14f), fontWeight = FontWeight.Medium),
+            cursorBrush = SolidColor(P.ink),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
           )
         }
-        BasicTextField(
-          value = query,
-          onValueChange = { query = it },
-          modifier = Modifier.fillMaxWidth(),
-          singleLine = true,
-          textStyle = TextStyle(color = P.ink, fontSize = t(14f), fontWeight = FontWeight.Medium),
-          cursorBrush = SolidColor(P.ink),
-          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-          keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        )
-      }
-      if (query.isNotEmpty()) {
-        Box(
-          modifier =
-            Modifier.size(d(26f))
-              .clip(RoundedCornerShape(50))
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-              ) { query = "" },
-          contentAlignment = Alignment.Center,
-        ) {
-          SvgIcon(PATH_CLOSE, P.subInk, Modifier.size(d(15f)), stroke = 2.2f)
+        if (query.isNotEmpty()) {
+          Box(
+            modifier =
+              Modifier.size(d(26f))
+                .clip(RoundedCornerShape(50))
+                .clickable(
+                  interactionSource = remember { MutableInteractionSource() },
+                  indication = null,
+                ) { query = "" },
+            contentAlignment = Alignment.Center,
+          ) {
+            SvgIcon(PATH_CLOSE, P.subInk, Modifier.size(d(15f)), stroke = 2.2f)
+          }
         }
       }
-    }
-    Spacer(Modifier.height(d(4f)))
-    if (filteredApps.isEmpty()) {
-      Box(
-        modifier = Modifier.fillMaxWidth().weight(1f),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = "未找到应用",
-          fontSize = t(14f),
-          fontWeight = FontWeight.Medium,
-          color = P.subInk,
+      Spacer(Modifier.height(d(4f)))
+      if (filteredApps.isEmpty()) {
+        Box(
+          modifier = Modifier.fillMaxWidth().weight(1f),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "未找到应用",
+            fontSize = t(14f),
+            fontWeight = FontWeight.Medium,
+            color = P.subInk,
+          )
+        }
+      } else {
+        AppGridCanvas(
+          d = d,
+          t = t,
+          apps = filteredApps,
+          iconStyleKey = iconStyleKey,
+          iconShapeKey = iconShapeKey,
+          darkMode = darkMode,
+          onLaunch = onLaunch,
+          onLongPress = onLongPress,
+          modifier = Modifier.fillMaxWidth().weight(1f),
         )
       }
-    } else {
-      AppGridCanvas(
-        d = d,
-        t = t,
-        apps = filteredApps,
-        iconStyleKey = iconStyleKey,
-        iconShapeKey = iconShapeKey,
-        darkMode = darkMode,
-        onLaunch = onLaunch,
-        onLongPress = onLongPress,
-        modifier = Modifier.fillMaxWidth().weight(1f),
-      )
     }
+    Spacer(Modifier.height(d(10f)))
+    SheetPrimaryButton(d = d, t = t, label = "完成", onClick = onClose)
   }
 }
 

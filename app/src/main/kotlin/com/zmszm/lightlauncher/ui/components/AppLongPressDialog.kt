@@ -3,16 +3,13 @@
 package com.zmszm.lightlauncher.ui.components
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -27,14 +24,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.zmszm.lightlauncher.config.P
 import com.zmszm.lightlauncher.model.AppEntry
 import com.zmszm.lightlauncher.util.AppShortcut
 import com.zmszm.lightlauncher.util.launchAppShortcut
 import com.zmszm.lightlauncher.util.loadAppShortcuts
+
+private val SheetDestructiveRed = Color(0xFFE5484D)
 
 @Composable
 internal fun AppLongPressDialog(
@@ -55,99 +56,84 @@ internal fun AppLongPressDialog(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
+    containerColor = Color.Transparent,
+    contentColor = P.ink,
+    tonalElevation = 0.dp,
+    scrimColor = P.scrim,
+    dragHandle = null,
+    shape = RoundedCornerShape(0.dp),
+    contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-    ) {
-      ListItem(
-        leadingContent = {
-          Image(
-            bitmap = app.icon,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
-          )
-        },
-        headlineContent = {
-          Text(
-            text = app.label,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
-        supportingContent = {
-          Text(
-            text = app.packageName,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
+    FloatingSheetCard(d = d) {
+      Text(
+        text = app.label,
+        fontSize = t(22f),
+        fontWeight = FontWeight.Bold,
+        color = P.ink,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
-      HorizontalDivider()
+      Spacer(Modifier.height(d(2f)))
+      Text(
+        text = app.packageName,
+        fontSize = t(12f),
+        color = P.subInk,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(Modifier.height(d(12f)))
       shortcuts.forEach { shortcut ->
-        ListItem(
-          leadingContent = {
+        SheetActionRow(
+          d = d,
+          t = t,
+          label = shortcut.label,
+          onClick = {
+            onDismiss()
+            launchAppShortcut(context, app.packageName, shortcut.id)
+          },
+          leading = {
             Image(
               bitmap = shortcut.icon ?: app.icon,
               contentDescription = null,
               contentScale = ContentScale.Crop,
-              modifier = Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)),
+              modifier = Modifier.size(d(24f)).clip(RoundedCornerShape(d(7f))),
             )
           },
-          headlineContent = {
-            Text(
-              text = shortcut.label,
-              style = MaterialTheme.typography.bodyLarge,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          },
-          colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-          modifier =
-            Modifier.clickable {
-              onDismiss()
-              launchAppShortcut(context, app.packageName, shortcut.id)
-            },
         )
       }
-      ListItem(
-        leadingContent = {
+      SheetActionRow(
+        d = d,
+        t = t,
+        label = "应用信息",
+        onClick = onAppInfo,
+        leading = {
           LucideIcon(
             name = "info",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
+            tint = P.ink,
+            modifier = Modifier.size(d(22f)),
             stroke = 1.75f,
           )
         },
-        headlineContent = {
-          Text(text = "应用信息", style = MaterialTheme.typography.bodyLarge)
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable { onAppInfo() },
       )
       if (canUninstall) {
-        ListItem(
-          leadingContent = {
+        SheetActionRow(
+          d = d,
+          t = t,
+          label = "卸载",
+          tint = SheetDestructiveRed,
+          onClick = onUninstall,
+          leading = {
             LucideIcon(
               name = "trash-2",
-              tint = MaterialTheme.colorScheme.error,
-              modifier = Modifier.size(24.dp),
+              tint = SheetDestructiveRed,
+              modifier = Modifier.size(d(22f)),
               stroke = 1.75f,
             )
           },
-          headlineContent = {
-            Text(
-              text = "卸载",
-              style = MaterialTheme.typography.bodyLarge,
-              color = MaterialTheme.colorScheme.error,
-            )
-          },
-          colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-          modifier = Modifier.clickable { onUninstall() },
         )
       }
+      Spacer(Modifier.height(d(14f)))
+      SheetPrimaryButton(d = d, t = t, label = "完成", onClick = onDismiss)
     }
   }
 }

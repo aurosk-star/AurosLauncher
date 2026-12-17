@@ -4,9 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -68,5 +76,111 @@ internal fun SheetPill(d: (Float) -> Dp, t: (Float) -> TextUnit, label: String, 
     contentAlignment = Alignment.Center,
   ) {
     Text(text = label, fontSize = t(11f), fontWeight = FontWeight.Medium, color = P.ink, maxLines = 1)
+  }
+}
+
+/**
+ * Floating rounded sheet card matching the reference style: inset from the screen edges,
+ * a small centered grabber at the top, generous horizontal padding and no per-row borders.
+ */
+@Composable
+internal fun FloatingSheetCard(
+  d: (Float) -> Dp,
+  modifier: Modifier = Modifier,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val shape = RoundedCornerShape(d(32f))
+  Box(
+    modifier =
+      Modifier.fillMaxWidth()
+        .navigationBarsPadding()
+        .padding(horizontal = d(12f))
+        .padding(bottom = d(12f)),
+  ) {
+    Column(
+      modifier =
+        modifier
+          .fillMaxWidth()
+          .shadow(d(18f), shape, clip = false)
+          .clip(shape)
+          .background(P.sheet)
+          .padding(horizontal = d(22f))
+          .padding(top = d(10f), bottom = d(18f)),
+      horizontalAlignment = Alignment.Start,
+    ) {
+      Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(
+          modifier =
+            Modifier.width(d(42f))
+              .height(d(4f))
+              .clip(RoundedCornerShape(50))
+              .background(P.sheetHandle)
+        )
+      }
+      Spacer(Modifier.height(d(12f)))
+      content()
+    }
+  }
+}
+
+@Composable
+internal fun SheetPrimaryButton(
+  d: (Float) -> Dp,
+  t: (Float) -> TextUnit,
+  label: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val shape = RoundedCornerShape(50)
+  Box(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .height(d(52f))
+        .clip(shape)
+        .background(P.filledBg)
+        .clickable { onClick() },
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = label,
+      fontSize = t(15f),
+      fontWeight = FontWeight.SemiBold,
+      color = P.filledFg,
+      maxLines = 1,
+    )
+  }
+}
+
+@Composable
+internal fun SheetActionRow(
+  d: (Float) -> Dp,
+  t: (Float) -> TextUnit,
+  label: String,
+  tint: Color = P.ink,
+  trailing: (@Composable () -> Unit)? = null,
+  onClick: () -> Unit,
+  leading: @Composable () -> Unit,
+) {
+  Row(
+    modifier =
+      Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(d(16f)))
+        .clickable { onClick() }
+        .padding(horizontal = d(2f), vertical = d(11f)),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(modifier = Modifier.size(d(24f)), contentAlignment = Alignment.Center) { leading() }
+    Spacer(Modifier.width(d(16f)))
+    Text(
+      text = label,
+      modifier = Modifier.weight(1f),
+      fontSize = t(15f),
+      fontWeight = FontWeight.Medium,
+      color = tint,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    trailing?.invoke()
   }
 }

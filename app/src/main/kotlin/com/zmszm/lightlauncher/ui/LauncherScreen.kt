@@ -866,12 +866,12 @@ internal fun LauncherScreen(
         ModalBottomSheet(
           onDismissRequest = { sheetPage = 0 },
           sheetState = sheetState,
-          containerColor = P.sheet,
+          containerColor = Color.Transparent,
           contentColor = P.ink,
           tonalElevation = 0.dp,
           scrimColor = P.scrim,
-          dragHandle = { BottomSheetDefaults.DragHandle(color = P.sheetHandle) },
-          shape = RoundedCornerShape(topStart = d(28f), topEnd = d(28f)),
+          dragHandle = null,
+          shape = RoundedCornerShape(0.dp),
           // The drawer handles its own bottom inset; zero window insets keep the sheet height
           // stable through the whole show animation (no extra re-measure while sliding in).
           contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
@@ -891,6 +891,7 @@ internal fun LauncherScreen(
               haptic.performHapticFeedback(HapticFeedbackType.LongPress)
               contextMenuApp = it
             },
+            onClose = { sheetPage = 0 },
           )
         }
       }
