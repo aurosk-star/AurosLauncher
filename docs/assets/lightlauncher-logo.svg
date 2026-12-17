@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 108 108" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="4" x2="100" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0B1026"/>
+      <stop offset="0.5" stop-color="#16254F"/>
+      <stop offset="1" stop-color="#3A2A6B"/>
+    </linearGradient>
+    <radialGradient id="cyan" cx="92" cy="16" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4FD0FF" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#4FD0FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pink" cx="12" cy="96" r="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF7AA8" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FF7AA8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="32" y1="32" x2="76" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.44"/>
+      <stop offset="0.48" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.12"/>
+    </linearGradient>
+    <linearGradient id="sparkle" x1="46" y1="34" x2="62" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E2F4FF"/>
+    </linearGradient>
+    <clipPath id="round">
+      <rect width="108" height="108" rx="24"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="108" height="108" fill="url(#bg)"/>
+    <rect width="108" height="108" fill="url(#cyan)"/>
+    <rect width="108" height="108" fill="url(#pink)"/>
+    <path d="M45,31 H63 Q77,31 77,45 V63 Q77,77 63,77 H45 Q31,77 31,63 V45 Q31,31 45,31 Z" fill="url(#glass)"/>
+    <path d="M45,31 H63 Q77,31 77,45 V63 Q77,77 63,77 H45 Q31,77 31,63 V45 Q31,31 45,31 Z" stroke="#FFFFFF" stroke-opacity="0.78" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M36.5,49 Q36.5,36.5 49,36.5" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M54,33 Q57.4,50.6 71,54 Q57.4,57.4 54,75 Q50.6,57.4 37,54 Q50.6,50.6 54,33 Z" fill="url(#sparkle)"/>
+    <path d="M67,35.5 Q67.8,37.2 69.5,38 Q67.8,38.8 67,40.5 Q66.2,38.8 64.5,38 Q66.2,37.2 67,35.5 Z" fill="#FFFFFF" fill-opacity="0.9"/>
+  </g>
+</svg>
