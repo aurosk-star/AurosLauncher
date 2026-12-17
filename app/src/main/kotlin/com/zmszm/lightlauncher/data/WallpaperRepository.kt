@@ -22,15 +22,29 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal fun wallpaperPermission(): String =
+internal fun wallpaperPermissions(): Array<String> =
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-    Manifest.permission.READ_MEDIA_IMAGES
+    arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
   } else {
-    Manifest.permission.READ_EXTERNAL_STORAGE
+    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
   }
 
-internal fun hasWallpaperPermission(context: Context): Boolean =
-  ContextCompat.checkSelfPermission(context, wallpaperPermission()) == PackageManager.PERMISSION_GRANTED
+internal const val LEGACY_STORAGE_PERMISSION = Manifest.permission.READ_EXTERNAL_STORAGE
+
+/** Android 13+ also needs legacy READ_EXTERNAL_STORAGE for direct WallpaperManager pixel access. */
+internal fun needsLegacyStoragePermission(context: Context): Boolean =
+  Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    ContextCompat.checkSelfPermission(context, LEGACY_STORAGE_PERMISSION) != PackageManager.PERMISSION_GRANTED
+
+internal fun hasWallpaperPermission(context: Context): Boolean {
+  val perms =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      arrayOf(Manifest.permission.READ_MEDIA_IMAGES, LEGACY_STORAGE_PERMISSION)
+    } else {
+      arrayOf(LEGACY_STORAGE_PERMISSION)
+    }
+  return perms.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+}
 
 /**
  * Decode the current system wallpaper into an ImageBitmap scaled near screen size.

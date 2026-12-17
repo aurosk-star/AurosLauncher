@@ -116,7 +116,9 @@ import com.zmszm.lightlauncher.data.loadWeather
 import com.zmszm.lightlauncher.data.locationPermission
 import com.zmszm.lightlauncher.data.readCachedWeather
 import com.zmszm.lightlauncher.data.saveCachedWeather
-import com.zmszm.lightlauncher.data.wallpaperPermission
+import com.zmszm.lightlauncher.data.LEGACY_STORAGE_PERMISSION
+import com.zmszm.lightlauncher.data.needsLegacyStoragePermission
+import com.zmszm.lightlauncher.data.wallpaperPermissions
 import com.zmszm.lightlauncher.model.AppEntry
 import com.zmszm.lightlauncher.model.LoadedWallpaper
 import com.zmszm.lightlauncher.ui.components.AppDrawerSheet
@@ -245,10 +247,26 @@ internal fun LauncherScreen(
       isDefault = isDefaultHome(context)
     }
 
-  val requestWallpaperPermission =
+  val requestLegacyStoragePermission =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted || hasWallpaperPermission(context)) {
+        canReadWallpaper = true
+        wallpaperTick++
+      }
+    }
+
+  val requestWallpaperPermission =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+      val granted = result.values.any { it } || hasWallpaperPermission(context)
       canReadWallpaper = granted
       if (granted) wallpaperTick++
+      // Android 13+ wallpapers pixels need legacy storage permission on some ROMs; ask separately
+      // after the media dialog so the photos prompt is not affected.
+      if (needsLegacyStoragePermission(context)) {
+        try {
+          requestLegacyStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
+        } catch (_: Exception) {}
+      }
     }
 
   val requestLocationPermission =
@@ -396,7 +414,7 @@ internal fun LauncherScreen(
     if (wallpaperMode == MODE_NATIVE && !canReadWallpaper && !autoAskedWallpaperPermission) {
       autoAskedWallpaperPermission = true
       try {
-        requestWallpaperPermission.launch(wallpaperPermission())
+        requestWallpaperPermission.launch(wallpaperPermissions())
       } catch (_: Exception) {}
     }
   }
@@ -428,7 +446,7 @@ internal fun LauncherScreen(
     prefs.edit().putString("wallpaper_mode", mode).apply()
     if (mode == MODE_NATIVE && !canReadWallpaper) {
       try {
-        requestWallpaperPermission.launch(wallpaperPermission())
+        requestWallpaperPermission.launch(wallpaperPermissions())
       } catch (_: Exception) {}
     }
   }
