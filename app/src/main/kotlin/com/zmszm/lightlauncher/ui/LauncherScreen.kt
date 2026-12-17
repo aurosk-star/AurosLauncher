@@ -1,0 +1,824 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.zmszm.lightlauncher.ui
+
+import android.app.Activity
+import android.app.WallpaperManager
+import android.app.role.RoleManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.zmszm.lightlauncher.config.ambientTheme
+import com.zmszm.lightlauncher.config.materialYouAmbientPalette
+import com.zmszm.lightlauncher.config.materialYouPalette
+import com.zmszm.lightlauncher.data.IconPackInfo
+import com.zmszm.lightlauncher.data.discoverIconPacks
+import com.zmszm.lightlauncher.data.loadApps
+import com.zmszm.lightlauncher.util.openSystemWallpaperPicker
+import com.zmszm.lightlauncher.config.DarkPalette
+import com.zmszm.lightlauncher.config.LightPalette
+import com.zmszm.lightlauncher.config.LocalPalette
+import com.zmszm.lightlauncher.config.ICON_SHAPE_CIRCLE
+import com.zmszm.lightlauncher.config.ICON_SOURCE_SYSTEM
+import com.zmszm.lightlauncher.config.ICON_STYLE_COLOR
+import com.zmszm.lightlauncher.config.MODE_AMBIENT
+import com.zmszm.lightlauncher.config.MODE_CUSTOM
+import com.zmszm.lightlauncher.config.MODE_NATIVE
+import com.zmszm.lightlauncher.config.THEME_MODE_DARK
+import com.zmszm.lightlauncher.config.THEME_MODE_LIGHT
+import com.zmszm.lightlauncher.config.THEME_MODE_SYSTEM
+import com.zmszm.lightlauncher.config.P
+import com.zmszm.lightlauncher.data.hasWallpaperPermission
+import com.zmszm.lightlauncher.data.loadCustomFontFamily
+import com.zmszm.lightlauncher.data.customWallpaperFile
+import com.zmszm.lightlauncher.data.loadCustomWallpaper
+import com.zmszm.lightlauncher.data.loadSystemWallpaper
+import com.zmszm.lightlauncher.data.loadWallpaperPaletteBackdrop
+import com.zmszm.lightlauncher.data.hasLocationPermission
+import com.zmszm.lightlauncher.data.loadWeather
+import com.zmszm.lightlauncher.data.locationPermission
+import com.zmszm.lightlauncher.data.readCachedWeather
+import com.zmszm.lightlauncher.data.saveCachedWeather
+import com.zmszm.lightlauncher.data.wallpaperPermission
+import com.zmszm.lightlauncher.model.AppEntry
+import com.zmszm.lightlauncher.model.LoadedWallpaper
+import com.zmszm.lightlauncher.ui.components.AppDrawerSheet
+import com.zmszm.lightlauncher.ui.components.AppLongPressDialog
+import com.zmszm.lightlauncher.ui.components.GlassActionCluster
+import com.zmszm.lightlauncher.ui.components.GlassParams
+import com.zmszm.lightlauncher.ui.components.glassParamsFor
+import com.zmszm.lightlauncher.ui.components.SettingsSheet
+import com.zmszm.lightlauncher.ui.components.ThemeEditorScreen
+import com.zmszm.lightlauncher.ui.components.WeatherLine
+import com.zmszm.lightlauncher.util.isDefaultHome
+import com.zmszm.lightlauncher.util.isRemovableApp
+import com.zmszm.lightlauncher.util.launchApp
+import com.zmszm.lightlauncher.util.openAlarmClock
+import com.zmszm.lightlauncher.util.openAppDetails
+import com.zmszm.lightlauncher.util.openCalendarApp
+import com.zmszm.lightlauncher.util.uninstallApp
+import com.zmszm.lightlauncher.util.openHomeSettings
+import com.zmszm.lightlauncher.util.openWeatherApp
+import com.zmszm.lightlauncher.util.rememberClock
+
+@Composable
+internal fun LauncherScreen(
+  themeMode: String = THEME_MODE_SYSTEM,
+  onThemeModeChange: (String) -> Unit = {},
+  materialYou: Boolean = false,
+  onMaterialYouChange: (Boolean) -> Unit = {},
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val systemDark = isSystemInDarkTheme()
+  val darkMode =
+    when (themeMode) {
+      THEME_MODE_LIGHT -> false
+      THEME_MODE_DARK -> true
+      else -> systemDark
+    }
+  val dynamicScheme =
+    if (materialYou) {
+      if (darkMode) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+      null
+    }
+  val palette = dynamicScheme?.let { materialYouPalette(it) } ?: if (darkMode) DarkPalette else LightPalette
+  val dynamicAmbient = dynamicScheme?.let { materialYouAmbientPalette(it) }
+  val prefs = remember(context) { context.getSharedPreferences("light_launcher", Context.MODE_PRIVATE) }
+
+  var allApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+  var refreshTick by remember { mutableIntStateOf(0) }
+  // 0 = closed, 1 = app drawer, 2 = launcher settings (single native bottom sheet)
+  var sheetPage by remember { mutableIntStateOf(0) }
+  var isDefault by remember { mutableStateOf(isDefaultHome(context)) }
+  var iconPackKey by remember {
+    mutableStateOf(prefs.getString("icon_pack", ICON_SOURCE_SYSTEM) ?: ICON_SOURCE_SYSTEM)
+  }
+  var iconPacks by remember { mutableStateOf<List<IconPackInfo>>(emptyList()) }
+  var clockOffset by remember {
+    mutableStateOf(Offset(prefs.getFloat("pos_clock_x", 0f), prefs.getFloat("pos_clock_y", 0f)))
+  }
+  var clockSize by remember { mutableStateOf(IntSize.Zero) }
+  var draggingComponent by remember { mutableStateOf(false) }
+  var suppressSwipeUntil by remember { mutableStateOf(0L) }
+  var contextMenuApp by remember { mutableStateOf<AppEntry?>(null) }
+  var settingsOpen by remember { mutableStateOf(false) }
+  var clockBounds by remember { mutableStateOf<Rect?>(null) }
+  var musicBounds by remember { mutableStateOf<Rect?>(null) }
+
+  var wallpaperMode by remember {
+    mutableStateOf(prefs.getString("wallpaper_mode", MODE_NATIVE) ?: MODE_NATIVE)
+  }
+  var glassStyleKey by remember {
+    mutableStateOf(prefs.getString("glass_style", "regular") ?: "regular")
+  }
+  var ambientThemeKey by remember {
+    mutableStateOf(prefs.getString("ambient_theme", "moon") ?: "moon")
+  }
+  var iconStyleKey by remember {
+    mutableStateOf(prefs.getString("icon_style", ICON_STYLE_COLOR) ?: ICON_STYLE_COLOR)
+  }
+  var iconShapeKey by remember {
+    mutableStateOf(prefs.getString("icon_shape", ICON_SHAPE_CIRCLE) ?: ICON_SHAPE_CIRCLE)
+  }
+  var editorOpen by remember { mutableStateOf(false) }
+  var customWallpaper by remember { mutableStateOf<LoadedWallpaper?>(null) }
+  var customFontFamily by remember { mutableStateOf(loadCustomFontFamily(context)) }
+  val systemWallpaperState = remember { mutableStateOf<LoadedWallpaper?>(null) }
+  var systemWallpaper by systemWallpaperState
+  val paletteBackdropState = remember { mutableStateOf<LoadedWallpaper?>(null) }
+  var systemWallpaperId by remember { mutableIntStateOf(-1) }
+  var customWallpaperStamp by remember { mutableStateOf(-1L) }
+  var wallpaperTick by remember { mutableIntStateOf(0) }
+  var canReadWallpaper by remember { mutableStateOf(hasWallpaperPermission(context)) }
+  var autoAskedWallpaperPermission by remember { mutableStateOf(false) }
+  var weather by remember { mutableStateOf(readCachedWeather(prefs)) }
+  var weatherTick by remember { mutableIntStateOf(0) }
+  var canLocate by remember { mutableStateOf(hasLocationPermission(context)) }
+  var autoAskedLocation by remember { mutableStateOf(false) }
+
+  // Backdrop captured from the wallpaper layer; glass surfaces sample it. When Android 13+ blocks
+  // direct wallpaper pixel access we sample a generated palette gradient instead; the real system
+  // wallpaper still shows through the transparent window.
+  val backdropDrawing: ContentDrawScope.() -> Unit = remember<ContentDrawScope.() -> Unit> {
+    {
+      val fallback = paletteBackdropState.value
+      if (systemWallpaperState.value == null && fallback != null) {
+        drawImage(
+          image = fallback.image,
+          srcOffset = IntOffset.Zero,
+          srcSize = IntSize(fallback.image.width, fallback.image.height),
+          dstOffset = IntOffset.Zero,
+          dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)),
+          filterQuality = FilterQuality.Low,
+        )
+      } else {
+        drawContent()
+      }
+    }
+  }
+  val backdrop = rememberLayerBackdrop(onDraw = backdropDrawing)
+  val glassMaterial: GlassParams? = remember(glassStyleKey) { glassParamsFor(glassStyleKey) }
+  // Open straight to the full drawer in one animation (no half-height stop / relayout).
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+  val requestDefaultLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      isDefault = isDefaultHome(context)
+    }
+
+  val requestWallpaperPermission =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      canReadWallpaper = granted
+      if (granted) wallpaperTick++
+    }
+
+  val requestLocationPermission =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      canLocate = granted
+      if (granted) weatherTick++
+    }
+
+  val clock = rememberClock()
+
+  fun reloadThemePrefs() {
+    wallpaperMode = prefs.getString("wallpaper_mode", MODE_NATIVE) ?: MODE_NATIVE
+    glassStyleKey = prefs.getString("glass_style", "regular") ?: "regular"
+    ambientThemeKey = prefs.getString("ambient_theme", "moon") ?: "moon"
+    iconStyleKey = prefs.getString("icon_style", ICON_STYLE_COLOR) ?: ICON_STYLE_COLOR
+    iconShapeKey = prefs.getString("icon_shape", ICON_SHAPE_CIRCLE) ?: ICON_SHAPE_CIRCLE
+    iconPackKey = prefs.getString("icon_pack", ICON_SOURCE_SYSTEM) ?: ICON_SOURCE_SYSTEM
+  }
+
+  // Reload apps and default-home state every time we return to the home screen.
+  DisposableEffect(lifecycleOwner, context) {
+    val observer =
+      LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_RESUME) {
+          isDefault = isDefaultHome(context)
+          canReadWallpaper = hasWallpaperPermission(context)
+          canLocate = hasLocationPermission(context)
+          reloadThemePrefs()
+          customFontFamily = loadCustomFontFamily(context)
+          refreshTick++
+          wallpaperTick++
+          weatherTick++
+        }
+      }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  // Refresh the app list when apps are installed, removed, or updated + wallpaper changes.
+  DisposableEffect(context) {
+    val receiver =
+      object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, intent: Intent?) {
+          if (intent?.action == Intent.ACTION_WALLPAPER_CHANGED) {
+            wallpaperTick++
+          } else {
+            refreshTick++
+          }
+        }
+      }
+    val filter =
+      IntentFilter().apply {
+        addAction(Intent.ACTION_PACKAGE_ADDED)
+        addAction(Intent.ACTION_PACKAGE_REMOVED)
+        addAction(Intent.ACTION_PACKAGE_REPLACED)
+        addAction(Intent.ACTION_WALLPAPER_CHANGED)
+        addDataScheme("package")
+      }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+    } else {
+      context.registerReceiver(receiver, filter)
+    }
+    onDispose { context.unregisterReceiver(receiver) }
+  }
+
+  LaunchedEffect(refreshTick) { allApps = loadApps(context) }
+
+  // Dynamically discover installed icon packs (Niagara / ADW / GO / Nova style).
+  LaunchedEffect(Unit) { iconPacks = discoverIconPacks(context) }
+
+  // Load only the active wallpaper source and skip re-decoding when it has not changed.
+  // (Decoding both wallpapers or re-decoding on every resume spikes native bitmap memory.)
+  LaunchedEffect(wallpaperTick, canReadWallpaper, wallpaperMode) {
+    if (wallpaperMode != MODE_NATIVE) {
+      systemWallpaper = null
+      systemWallpaperId = -1
+      paletteBackdropState.value = null
+    } else {
+      if (!canReadWallpaper) {
+        systemWallpaper = null
+        systemWallpaperId = -1
+      } else {
+        val id =
+          withContext(Dispatchers.IO) {
+            try {
+              WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+            } catch (_: Exception) {
+              -1
+            }
+          }
+        if (systemWallpaper == null || id != systemWallpaperId) {
+          systemWallpaperId = id
+          systemWallpaper = withContext(Dispatchers.IO) { loadSystemWallpaper(context) }
+        }
+      }
+      paletteBackdropState.value =
+        if (systemWallpaper == null) {
+          withContext(Dispatchers.IO) { loadWallpaperPaletteBackdrop(context) }
+        } else {
+          null
+        }
+    }
+  }
+
+  // Custom cropped wallpaper lives in app-private storage and needs no read permission.
+  LaunchedEffect(wallpaperTick, wallpaperMode) {
+    if (wallpaperMode != MODE_CUSTOM) {
+      customWallpaper = null
+      customWallpaperStamp = -1L
+    } else {
+      val file = customWallpaperFile(context)
+      val stamp = if (file.exists()) file.lastModified() * 31L + file.length() else 0L
+      if (customWallpaper == null || stamp != customWallpaperStamp) {
+        customWallpaperStamp = stamp
+        customWallpaper = withContext(Dispatchers.IO) { loadCustomWallpaper(context) }
+      }
+    }
+  }
+
+  // Weather: system provider first, else Open-Meteo with coarse location (ask once when needed).
+  LaunchedEffect(weatherTick, canLocate) {
+    val loaded = withContext(Dispatchers.IO) { loadWeather(context) }
+    if (loaded != null) {
+      weather = loaded
+      saveCachedWeather(prefs, loaded)
+    } else if (!canLocate && !autoAskedLocation) {
+      autoAskedLocation = true
+      try {
+        requestLocationPermission.launch(locationPermission())
+      } catch (_: Exception) {}
+    }
+  }
+
+  // Refresh weather automatically every 5 minutes.
+  LaunchedEffect(Unit) {
+    while (true) {
+      delay(5 * 60 * 1000L)
+      weatherTick++
+    }
+  }
+
+  // Native wallpaper glass needs wallpaper bitmap sampling; ask once when that mode is active.
+  LaunchedEffect(wallpaperMode) {
+    if (wallpaperMode == MODE_NATIVE && !canReadWallpaper && !autoAskedWallpaperPermission) {
+      autoAskedWallpaperPermission = true
+      try {
+        requestWallpaperPermission.launch(wallpaperPermission())
+      } catch (_: Exception) {}
+    }
+  }
+
+  // Keep Back on Home when no sheet is open; sheets handle Back themselves.
+  BackHandler(enabled = sheetPage == 0 && !editorOpen && !settingsOpen) {}
+  BackHandler(enabled = editorOpen) { editorOpen = false }
+  BackHandler(enabled = settingsOpen) { settingsOpen = false }
+
+  fun onDefaultClick() {
+    val roleManager = context.getSystemService(RoleManager::class.java)
+    if (
+      roleManager != null &&
+        roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+        !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+    ) {
+      try {
+        requestDefaultLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+      } catch (_: Exception) {
+        openHomeSettings(context)
+      }
+    } else {
+      openHomeSettings(context)
+    }
+  }
+
+  fun selectWallpaperMode(mode: String) {
+    wallpaperMode = mode
+    prefs.edit().putString("wallpaper_mode", mode).apply()
+    if (mode == MODE_NATIVE && !canReadWallpaper) {
+      try {
+        requestWallpaperPermission.launch(wallpaperPermission())
+      } catch (_: Exception) {}
+    }
+  }
+
+  fun selectGlassStyle(key: String) {
+    glassStyleKey = key
+    prefs.edit().putString("glass_style", key).apply()
+  }
+
+  fun selectAmbientTheme(key: String) {
+    ambientThemeKey = key
+    // Choosing a theme preset applies its ambient wallpaper immediately so the
+    // changed palette is visible and sampled by the liquid-glass capsules.
+    wallpaperMode = MODE_AMBIENT
+    prefs.edit().putString("ambient_theme", key).putString("wallpaper_mode", MODE_AMBIENT).apply()
+  }
+
+  fun selectIconStyle(key: String) {
+    iconStyleKey = key
+    prefs.edit().putString("icon_style", key).apply()
+    // Monochrome layers are only decoded for mono/Anycons styles; reload when the style changes.
+    refreshTick++
+  }
+
+  fun selectIconShape(key: String) {
+    iconShapeKey = key
+    prefs.edit().putString("icon_shape", key).apply()
+  }
+
+  val nativeActive = wallpaperMode == MODE_NATIVE
+  // Dark system theme always drives the UI; a dark wallpaper also flips the top block to light text.
+  val wallpaperDark =
+    darkMode ||
+      (nativeActive && systemWallpaper?.dark == true) ||
+      (nativeActive && systemWallpaper == null && paletteBackdropState.value?.dark == true) ||
+      (wallpaperMode == MODE_CUSTOM && customWallpaper?.dark == true)
+
+  // Flip status bar icon polarity when a dark native wallpaper sits behind them.
+  val view = LocalView.current
+  DisposableEffect(wallpaperDark, view) {
+    val window = (view.context as? Activity)?.window
+    if (window != null) {
+      WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !wallpaperDark
+    }
+    onDispose {}
+  }
+
+  val baseTextStyle = LocalTextStyle.current
+  CompositionLocalProvider(
+    LocalPalette provides palette,
+    LocalTextStyle provides baseTextStyle.copy(fontFamily = customFontFamily ?: baseTextStyle.fontFamily),
+  ) {
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val s = maxWidth.value / 412f
+    val d: (Float) -> Dp = { v -> (v * s).dp }
+    val t: (Float) -> TextUnit = { v -> (v * s).sp }
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val screenWpx = with(density) { maxWidth.toPx() }
+    val screenHpx = with(density) { maxHeight.toPx() }
+    val statusTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
+    val navBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
+
+    // Clock block snaps: 4 equal vertical bands × left / center / right columns.
+    fun snapClockToGrid() {
+      if (clockSize.width == 0 || clockSize.height == 0) return
+      val unit = s * density.density
+      val defaultLeft = 28f * unit
+      val defaultTop = statusTopPx + 30f * unit
+      val curLeft = defaultLeft + clockOffset.x * unit
+      val curTop = defaultTop + clockOffset.y * unit
+      val marginPx = 28f * unit
+      val usableTop = statusTopPx
+      val usableBottom = max(usableTop + 1f, screenHpx - navBottomPx - 98f * unit)
+      val band = (usableBottom - usableTop) / 5f
+      val centerY = curTop + clockSize.height / 2f
+      val row = ((centerY - usableTop) / band).toInt().coerceIn(0, 4)
+      val targetTop =
+        (usableTop + band * (row + 0.5f) - clockSize.height / 2f)
+          .coerceIn(statusTopPx, max(statusTopPx, usableBottom - clockSize.height))
+      val targetsLeft =
+        listOf(marginPx, (screenWpx - clockSize.width) / 2f, screenWpx - clockSize.width - marginPx)
+      val centerX = curLeft + clockSize.width / 2f
+      val targetLeft =
+        targetsLeft.minByOrNull { kotlin.math.abs(it + clockSize.width / 2f - centerX) } ?: marginPx
+      clockOffset = Offset((targetLeft - defaultLeft) / unit, (targetTop - defaultTop) / unit)
+      prefs
+        .edit()
+        .putFloat("pos_clock_x", clockOffset.x)
+        .putFloat("pos_clock_y", clockOffset.y)
+        .apply()
+    }
+
+    fun finishClockDrag() {
+      snapClockToGrid()
+      draggingComponent = false
+      suppressSwipeUntil = SystemClock.uptimeMillis() + 250
+    }
+
+    Box(
+      modifier =
+        Modifier.fillMaxSize().pointerInput(Unit) {
+          var total = 0f
+          val openThreshold = 28.dp.toPx()
+          fun maybeOpen() {
+            if (
+              !draggingComponent &&
+                SystemClock.uptimeMillis() >= suppressSwipeUntil &&
+                total <= -openThreshold &&
+                sheetPage == 0
+            ) {
+              sheetPage = 1
+            }
+          }
+          detectVerticalDragGestures(
+            onDragStart = { total = 0f },
+            onVerticalDrag = { _, dragAmount ->
+              if (draggingComponent) {
+                total = 0f
+              } else {
+                total += dragAmount
+                // React while the finger is still moving instead of waiting for lift-off.
+                maybeOpen()
+              }
+            },
+            onDragEnd = { maybeOpen() },
+          )
+        }
+        .pointerInput(Unit) {
+          detectTapGestures(
+            onLongPress = { pos ->
+              val onClock = clockBounds?.contains(pos) == true
+              val onMusic = musicBounds?.contains(pos) == true
+              if (!onClock && !onMusic && sheetPage == 0 && !editorOpen && !settingsOpen) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                settingsOpen = true
+              }
+            }
+          )
+        }
+    ) {
+      // Backdrop source: pure wallpaper only (no veil/scrim baked in). Glass samples clean colours.
+      Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+        WallpaperBackdrop(
+          mode = wallpaperMode,
+          systemWallpaper = systemWallpaper,
+          darkMode = darkMode,
+          ambientThemeKey = ambientThemeKey,
+          customWallpaper = customWallpaper,
+          ambientPaletteOverride = dynamicAmbient,
+        )
+      }
+      // Readability veil sits above the source but below clock and glass, so it never pollutes sampling.
+      ReadabilityVeil(
+        visible =
+          (nativeActive && (systemWallpaper != null || paletteBackdropState.value != null)) ||
+            (wallpaperMode == MODE_CUSTOM && customWallpaper != null),
+        wallpaperDark = wallpaperDark,
+      )
+
+      // Top-left: date, huge time, weather glass pill (long-press to drag freely)
+      Column(
+        modifier =
+          Modifier.align(Alignment.TopStart)
+            .statusBarsPadding()
+            .padding(start = d(28f), top = d(30f))
+            .offset(x = d(clockOffset.x), y = d(clockOffset.y))
+            .onSizeChanged { clockSize = it }
+            .onGloballyPositioned { clockBounds = it.boundsInRoot() }
+            .pointerInput(clockSize, screenWpx, screenHpx, s) {
+              detectDragGesturesAfterLongPress(
+                onDragStart = {
+                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                  draggingComponent = true
+                },
+                onDragEnd = { finishClockDrag() },
+                onDragCancel = { finishClockDrag() },
+                onDrag = { change, dragAmount ->
+                  change.consume()
+                  val unit = s * density.density
+                  val defaultLeft = 28f * unit
+                  val defaultTop = statusTopPx + 30f * unit
+                  val curX = defaultLeft + clockOffset.x * unit
+                  val curY = defaultTop + clockOffset.y * unit
+                  val maxX = max(0f, screenWpx - clockSize.width)
+                  val maxY = max(statusTopPx, screenHpx - navBottomPx - clockSize.height)
+                  val nx = (curX + dragAmount.x).coerceIn(0f, maxX)
+                  val ny = (curY + dragAmount.y).coerceIn(statusTopPx, maxY)
+                  clockOffset = Offset((nx - defaultLeft) / unit, (ny - defaultTop) / unit)
+                },
+              )
+            }
+      ) {
+        Text(
+          text = clock.date,
+          modifier =
+            Modifier.clip(RoundedCornerShape(50))
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+              ) { openCalendarApp(context) },
+          fontSize = t(14f),
+          fontWeight = FontWeight.Medium,
+          color = if (wallpaperDark) Color.White.copy(alpha = 0.82f) else P.subInk,
+          lineHeight = t(20f),
+        )
+        Spacer(Modifier.height(d(2f)))
+        Text(
+          text = clock.time,
+          fontSize = t(76f),
+          fontWeight = FontWeight.Bold,
+          color = if (wallpaperDark) Color.White else P.ink,
+          lineHeight = t(84f),
+          // Optically align the big digits with the date glyph's left edge.
+          modifier =
+            Modifier.offset(x = d(-2.5f))
+              .clip(RoundedCornerShape(50))
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+              ) { openAlarmClock(context) },
+        )
+        Spacer(Modifier.height(d(4f)))
+        WeatherLine(
+          weather = weather,
+          lightOnDark = wallpaperDark,
+          hasLocationPermission = canLocate,
+          d = d,
+          t = t,
+          onClick = {
+            if (weather == null) {
+              if (!canLocate) {
+                try {
+                  requestLocationPermission.launch(locationPermission())
+                } catch (_: Exception) {}
+              } else {
+                weatherTick++
+              }
+            } else {
+              openWeatherApp(context)
+            }
+          },
+        )
+      }
+
+      // Bottom cluster: full-screen glass overlay so the music card can be dragged anywhere.
+      GlassActionCluster(
+        backdrop = backdrop,
+        material = glassMaterial,
+        darkMode = darkMode,
+        d = d,
+        t = t,
+        initialMusicOffset =
+          remember {
+            Offset(prefs.getFloat("pos_music_x", 0f), prefs.getFloat("pos_music_y", 0f))
+          },
+        onMusicOffsetPersist = { off ->
+          prefs
+            .edit()
+            .putFloat("pos_music_x", off.x)
+            .putFloat("pos_music_y", off.y)
+            .apply()
+        },
+        onDragStateChange = { dragging ->
+          draggingComponent = dragging
+          if (!dragging) suppressSwipeUntil = SystemClock.uptimeMillis() + 250
+        },
+        onMusicBoundsChange = { musicBounds = it },
+      )
+
+      if (sheetPage != 0) {
+        ModalBottomSheet(
+          onDismissRequest = { sheetPage = 0 },
+          sheetState = sheetState,
+          containerColor = P.sheet,
+          contentColor = P.ink,
+          tonalElevation = 0.dp,
+          scrimColor = P.scrim,
+          dragHandle = { BottomSheetDefaults.DragHandle(color = P.sheetHandle) },
+          shape = RoundedCornerShape(topStart = d(28f), topEnd = d(28f)),
+          // The drawer handles its own bottom inset; zero window insets keep the sheet height
+          // stable through the whole show animation (no extra re-measure while sliding in).
+          contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        ) {
+          AppDrawerSheet(
+            d = d,
+            t = t,
+            apps = allApps,
+            iconStyleKey = iconStyleKey,
+            iconShapeKey = iconShapeKey,
+            darkMode = darkMode,
+            onLaunch = {
+              sheetPage = 0
+              launchApp(context, it)
+            },
+            onLongPress = {
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              contextMenuApp = it
+            },
+          )
+        }
+      }
+
+      if (editorOpen) {
+        ThemeEditorScreen(
+          d = d,
+          t = t,
+          darkMode = darkMode,
+          themeMode = themeMode,
+          ambientThemeKey = ambientThemeKey,
+          ambientPalette =
+            dynamicAmbient
+              ?: if (darkMode) ambientTheme(ambientThemeKey).dark else ambientTheme(ambientThemeKey).light,
+          glassStyleKey = glassStyleKey,
+          iconStyleKey = iconStyleKey,
+          iconShapeKey = iconShapeKey,
+          iconPackKey = iconPackKey,
+          iconPacks = iconPacks,
+          materialYou = materialYou,
+          wallpaperMode = wallpaperMode,
+          customFontLoaded = customFontFamily != null,
+          apps = allApps,
+          onClose = { editorOpen = false },
+          onSelectThemeMode = onThemeModeChange,
+          onSelectAmbientTheme = ::selectAmbientTheme,
+          onSelectGlassStyle = ::selectGlassStyle,
+          onSelectIconStyle = ::selectIconStyle,
+          onSelectIconShape = ::selectIconShape,
+          onSelectIconPack = { key ->
+            prefs.edit().putString("icon_pack", key).apply()
+            iconPackKey = key
+            refreshTick++
+          },
+          onToggleMaterialYou = onMaterialYouChange,
+          onSelectWallpaperMode = ::selectWallpaperMode,
+          onCustomWallpaperSaved = {
+            wallpaperMode = MODE_CUSTOM
+            prefs.edit().putString("wallpaper_mode", MODE_CUSTOM).apply()
+            wallpaperTick++
+          },
+          onCustomIconSaved = { refreshTick++ },
+          onFontChanged = { customFontFamily = loadCustomFontFamily(context) },
+          onThemeImported = {
+            reloadThemePrefs()
+            onThemeModeChange(prefs.getString("theme_mode", THEME_MODE_SYSTEM) ?: THEME_MODE_SYSTEM)
+            onMaterialYouChange(prefs.getBoolean("material_you", false))
+            customFontFamily = loadCustomFontFamily(context)
+            wallpaperTick++
+            refreshTick++
+          },
+          onOpenSystemWallpaper = {
+            editorOpen = false
+            openSystemWallpaperPicker(context)
+          },
+        )
+      }
+
+      if (settingsOpen) {
+        SettingsSheet(
+          d = d,
+          t = t,
+          isDefault = isDefault,
+          onOpenThemeEditor = {
+            settingsOpen = false
+            editorOpen = true
+          },
+          onDefaultClick = ::onDefaultClick,
+          onSystemSettings = { openHomeSettings(context) },
+          onClose = { settingsOpen = false },
+        )
+      }
+    }
+
+    contextMenuApp?.let { app ->
+      AppLongPressDialog(
+        app = app,
+        canUninstall = remember(app.packageName) { isRemovableApp(context, app.packageName) },
+        d = d,
+        t = t,
+        onDismiss = { contextMenuApp = null },
+        onAppInfo = {
+          contextMenuApp = null
+          openAppDetails(context, app.packageName)
+        },
+        onUninstall = {
+          contextMenuApp = null
+          uninstallApp(context, app.packageName)
+        },
+      )
+    }
+  }
+  }
+}

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Liquid-glass card -->
+    <path
+        android:pathData="M45,31 H63 Q77,31 77,45 V63 Q77,77 63,77 H45 Q31,77 31,63 V45 Q31,31 45,31 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32"
+                android:startY="32"
+                android:endX="76"
+                android:endY="76">
+                <item android:offset="0.0" android:color="#70FFFFFF" />
+                <item android:offset="0.48" android:color="#38FFFFFF" />
+                <item android:offset="1.0" android:color="#1FFFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M45,31 H63 Q77,31 77,45 V63 Q77,77 63,77 H45 Q31,77 31,63 V45 Q31,31 45,31 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#C7FFFFFF"
+        android:strokeWidth="1.4"
+        android:strokeLineJoin="round" />
+    <!-- Top-left glass rim highlight -->
+    <path
+        android:pathData="M36.5,49 Q36.5,36.5 49,36.5"
+        android:fillColor="#00000000"
+        android:strokeColor="#80FFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <!-- Light sparkle -->
+    <path
+        android:pathData="M54,33 Q57.4,50.6 71,54 Q57.4,57.4 54,75 Q50.6,57.4 37,54 Q50.6,50.6 54,33 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="46"
+                android:startY="34"
+                android:endX="62"
+                android:endY="74">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="1.0" android:color="#FFE2F4FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Small accent sparkle -->
+    <path
+        android:pathData="M67,35.5 Q67.8,37.2 69.5,38 Q67.8,38.8 67,40.5 Q66.2,38.8 64.5,38 Q66.2,37.2 67,35.5 Z"
+        android:fillColor="#E6FFFFFF" />
+</vector>
