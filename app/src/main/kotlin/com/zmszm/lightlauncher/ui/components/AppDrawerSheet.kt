@@ -171,8 +171,6 @@ internal fun AppDrawerSheet(
         )
       }
     }
-    Spacer(Modifier.height(d(10f)))
-    SheetPrimaryButton(d = d, t = t, label = "完成", onClick = onClose)
   }
 }
 

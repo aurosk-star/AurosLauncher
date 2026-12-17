@@ -132,8 +132,6 @@ internal fun AppLongPressDialog(
           },
         )
       }
-      Spacer(Modifier.height(d(14f)))
-      SheetPrimaryButton(d = d, t = t, label = "完成", onClick = onDismiss)
     }
   }
 }

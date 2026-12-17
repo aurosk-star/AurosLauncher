@@ -124,35 +124,6 @@ internal fun FloatingSheetCard(
 }
 
 @Composable
-internal fun SheetPrimaryButton(
-  d: (Float) -> Dp,
-  t: (Float) -> TextUnit,
-  label: String,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val shape = RoundedCornerShape(50)
-  Box(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .height(d(52f))
-        .clip(shape)
-        .background(P.filledBg)
-        .clickable { onClick() },
-    contentAlignment = Alignment.Center,
-  ) {
-    Text(
-      text = label,
-      fontSize = t(15f),
-      fontWeight = FontWeight.SemiBold,
-      color = P.filledFg,
-      maxLines = 1,
-    )
-  }
-}
-
-@Composable
 internal fun SheetActionRow(
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
