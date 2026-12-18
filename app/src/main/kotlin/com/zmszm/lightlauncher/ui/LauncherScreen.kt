@@ -1330,7 +1330,7 @@ internal fun LauncherScreen(
               PermissionStep(
                 index = "3",
                 title = "通知使用权与系统通知权限",
-                description = "用于读取系统媒体会话与系统通知，在桌面显示音乐卡片和主屏通知胶囊；同时需要允许轻桌面发送系统通知。",
+                description = "用于读取系统媒体会话与系统通知，在桌面显示音乐卡片和主屏通知胶囊；同时需要允许 Auros Launcher 发送系统通知。",
                 granted = notificationAccess && postNotificationsGranted,
                 actionLabel = if (!postNotificationsGranted) "开启系统通知权限" else "去开启",
                 onAction = {

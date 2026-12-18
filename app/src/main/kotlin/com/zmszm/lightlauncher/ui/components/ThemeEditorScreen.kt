@@ -211,7 +211,7 @@ internal fun ThemeEditorScreen(
           onThemeImported()
           message = "主题已导入并应用"
         } else {
-          message = "不是有效的轻桌面主题文件"
+          message = "不是有效的 Auros Launcher 主题文件"
         }
       }
     }
