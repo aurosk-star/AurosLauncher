@@ -6,7 +6,6 @@
 package com.zmszm.lightlauncher.ui
 
 import android.app.Activity
-import android.app.WallpaperManager
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -23,16 +22,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -46,7 +40,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -64,7 +57,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlurEffect
@@ -77,15 +69,11 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -98,7 +86,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -110,15 +97,9 @@ import com.zmszm.lightlauncher.config.materialYouAmbientPalette
 import com.zmszm.lightlauncher.config.materialYouPalette
 import com.zmszm.lightlauncher.data.IconPackInfo
 import com.zmszm.lightlauncher.data.NotificationRepository
-import com.zmszm.lightlauncher.data.defaultDockPackages
-import com.zmszm.lightlauncher.data.detectDefaultAiApp
 import com.zmszm.lightlauncher.data.discoverIconPacks
-import com.zmszm.lightlauncher.data.encodeDockIcons
 import com.zmszm.lightlauncher.data.loadApps
-import com.zmszm.lightlauncher.data.parseDockIcons
-import com.zmszm.lightlauncher.data.parseDockPackages
 import com.zmszm.lightlauncher.data.readThemePrefs
-import com.zmszm.lightlauncher.util.snapClockOffset
 import com.zmszm.lightlauncher.util.openSystemWallpaperPicker
 import com.zmszm.lightlauncher.config.DarkPalette
 import com.zmszm.lightlauncher.config.LightPalette
@@ -132,10 +113,6 @@ import com.zmszm.lightlauncher.config.THEME_MODE_SYSTEM
 import com.zmszm.lightlauncher.config.P
 import com.zmszm.lightlauncher.data.hasWallpaperPermission
 import com.zmszm.lightlauncher.data.loadCustomFontFamily
-import com.zmszm.lightlauncher.data.customWallpaperFile
-import com.zmszm.lightlauncher.data.loadCustomWallpaper
-import com.zmszm.lightlauncher.data.loadSystemWallpaper
-import com.zmszm.lightlauncher.data.loadWallpaperPaletteBackdrop
 import com.zmszm.lightlauncher.data.hasLocationPermission
 import com.zmszm.lightlauncher.data.loadWeather
 import com.zmszm.lightlauncher.data.MusicRepository
@@ -149,23 +126,19 @@ import com.zmszm.lightlauncher.data.needsLegacyStoragePermission
 import com.zmszm.lightlauncher.data.openAllFilesAccessSettings
 import com.zmszm.lightlauncher.data.wallpaperPermissions
 import com.zmszm.lightlauncher.model.AppEntry
-import com.zmszm.lightlauncher.model.LoadedWallpaper
 import com.zmszm.lightlauncher.ui.components.AppDrawerSheet
 import com.zmszm.lightlauncher.ui.components.AppLongPressDialog
 import com.zmszm.lightlauncher.ui.components.DockSettingsState
-import com.zmszm.lightlauncher.ui.components.DockSlot
 import com.zmszm.lightlauncher.ui.components.NotificationSettings
 import com.zmszm.lightlauncher.ui.components.GlassActionCluster
 import com.zmszm.lightlauncher.ui.components.GlassParams
+import com.zmszm.lightlauncher.ui.components.HomeClockBlock
 import com.zmszm.lightlauncher.ui.components.HomeDock
-import com.zmszm.lightlauncher.ui.components.LucideIcons
+import com.zmszm.lightlauncher.ui.components.LauncherPermissionGuide
 import com.zmszm.lightlauncher.ui.components.NotificationStack
 import com.zmszm.lightlauncher.ui.components.glassParamsFor
-import com.zmszm.lightlauncher.ui.components.PermissionGuideScreen
-import com.zmszm.lightlauncher.ui.components.PermissionStep
 import com.zmszm.lightlauncher.ui.components.SettingsSheet
 import com.zmszm.lightlauncher.ui.components.ThemeEditorScreen
-import com.zmszm.lightlauncher.ui.components.WeatherLine
 import com.zmszm.lightlauncher.util.isDefaultHome
 import com.zmszm.lightlauncher.util.isRemovableApp
 import com.zmszm.lightlauncher.util.launchApp
@@ -224,36 +197,14 @@ internal fun LauncherScreen(
     mutableStateOf(Offset(prefs.getFloat("pos_clock_x", 0f), prefs.getFloat("pos_clock_y", 0f)))
   }
   var clockCentered by remember { mutableStateOf(initialTheme.clockCentered) }
-  var clockSize by remember { mutableStateOf(IntSize.Zero) }
   var draggingComponent by remember { mutableStateOf(false) }
   var suppressSwipeUntil by remember { mutableStateOf(0L) }
   var contextMenuApp by remember { mutableStateOf<AppEntry?>(null) }
   var settingsOpen by remember { mutableStateOf(false) }
   var clockBounds by remember { mutableStateOf<Rect?>(null) }
   var musicBounds by remember { mutableStateOf<Rect?>(null) }
-  var dockPackages by remember {
-    mutableStateOf(parseDockPackages(prefs.getString("dock_packages", "")))
-  }
-  var dockIcons by remember { mutableStateOf(parseDockIcons(prefs.getString("dock_icons", ""))) }
-  var aiPackage by remember {
-    mutableStateOf(prefs.getString("dock_ai_package", "")?.takeIf { it.isNotBlank() })
-  }
+  val dock = rememberDockState(context, prefs, allApps)
   var aiPickerAutoOpen by remember { mutableStateOf(false) }
-  var dockConfigured by remember { mutableStateOf(prefs.contains("dock_packages")) }
-  val dockSlots =
-    remember(allApps, dockPackages, dockIcons) {
-      dockPackages
-        .mapNotNull { pkg ->
-          val app = allApps.firstOrNull { it.packageName == pkg } ?: return@mapNotNull null
-          val override = dockIcons[pkg]?.takeIf { LucideIcons.has(context, it) }
-          DockSlot(app, override ?: LucideIcons.autoIconFor(app))
-        }
-        .take(4)
-    }
-  val aiApp =
-    remember(allApps, aiPackage) {
-      aiPackage?.let { pkg -> allApps.firstOrNull { it.packageName == pkg } }
-    }
 
   var wallpaperMode by remember { mutableStateOf(initialTheme.wallpaperMode) }
   var glassStyleKey by remember { mutableStateOf(initialTheme.glassStyleKey) }
@@ -261,17 +212,12 @@ internal fun LauncherScreen(
   var iconStyleKey by remember { mutableStateOf(initialTheme.iconStyleKey) }
   var iconShapeKey by remember { mutableStateOf(initialTheme.iconShapeKey) }
   var editorOpen by remember { mutableStateOf(false) }
-  var customWallpaper by remember { mutableStateOf<LoadedWallpaper?>(null) }
   var customFontFamily by remember { mutableStateOf(loadCustomFontFamily(context)) }
-  val systemWallpaperState = remember { mutableStateOf<LoadedWallpaper?>(null) }
-  var systemWallpaper by systemWallpaperState
-  val paletteBackdropState = remember { mutableStateOf<LoadedWallpaper?>(null) }
-  var systemWallpaperId by remember { mutableIntStateOf(-1) }
-  var customWallpaperStamp by remember { mutableStateOf(-1L) }
   var wallpaperTick by remember { mutableIntStateOf(0) }
   var canReadWallpaper by remember { mutableStateOf(hasWallpaperPermission(context)) }
   var legacyStorageGranted by remember { mutableStateOf(isLegacyStorageGranted(context)) }
   var allFilesAccessGranted by remember { mutableStateOf(isAllFilesAccessGranted(context)) }
+  val wallpaper = rememberWallpaperState(context, wallpaperMode, canReadWallpaper, wallpaperTick)
   var weather by remember { mutableStateOf(readCachedWeather(prefs)) }
   var weatherTick by remember { mutableIntStateOf(0) }
   var canLocate by remember { mutableStateOf(hasLocationPermission(context)) }
@@ -298,8 +244,8 @@ internal fun LauncherScreen(
   // wallpaper still shows through the transparent window.
   val backdropDrawing: ContentDrawScope.() -> Unit = remember<ContentDrawScope.() -> Unit> {
     {
-      val fallback = paletteBackdropState.value
-      if (systemWallpaperState.value == null && fallback != null) {
+      val fallback = wallpaper.paletteBackdrop
+      if (wallpaper.systemWallpaper == null && fallback != null) {
         drawImage(
           image = fallback.image,
           srcOffset = IntOffset.Zero,
@@ -372,19 +318,24 @@ internal fun LauncherScreen(
     clockCentered = p.clockCentered
   }
 
+  /** Re-read permission / role state that can change outside the launcher. */
+  fun refreshRuntimeState() {
+    isDefault = isDefaultHome(context)
+    canReadWallpaper = hasWallpaperPermission(context)
+    legacyStorageGranted = isLegacyStorageGranted(context)
+    allFilesAccessGranted = isAllFilesAccessGranted(context)
+    canLocate = hasLocationPermission(context)
+    notificationAccess = MusicRepository.hasAccess(context)
+    postNotificationsGranted = hasNotificationPermission(context)
+    notificationBadgesEnabled = systemNotificationBadgesEnabled(context)
+  }
+
   // Reload apps and default-home state every time we return to the home screen.
   DisposableEffect(lifecycleOwner, context) {
     val observer =
       LifecycleEventObserver { _, event ->
         if (event == Lifecycle.Event.ON_RESUME) {
-          isDefault = isDefaultHome(context)
-          canReadWallpaper = hasWallpaperPermission(context)
-          legacyStorageGranted = isLegacyStorageGranted(context)
-          allFilesAccessGranted = isAllFilesAccessGranted(context)
-          canLocate = hasLocationPermission(context)
-          notificationAccess = MusicRepository.hasAccess(context)
-          postNotificationsGranted = hasNotificationPermission(context)
-          notificationBadgesEnabled = systemNotificationBadgesEnabled(context)
+          refreshRuntimeState()
           reloadThemePrefs()
           customFontFamily = loadCustomFontFamily(context)
         }
@@ -439,115 +390,8 @@ internal fun LauncherScreen(
     if (notificationGroups.isEmpty()) notificationsExpanded = false
   }
 
-  // Initialize the first-screen dock with common apps on first run, and drop uninstalled apps.
-  LaunchedEffect(allApps) {
-    if (allApps.isEmpty()) return@LaunchedEffect
-    var packages = dockPackages
-    if (!dockConfigured) {
-      packages = defaultDockPackages(allApps)
-      dockPackages = packages
-      prefs.edit().putString("dock_packages", packages.joinToString(",")).apply()
-      dockConfigured = true
-    } else {
-      val valid = packages.filter { pkg -> allApps.any { it.packageName == pkg } }
-      if (valid != packages) {
-        packages = valid
-        dockPackages = valid
-        prefs.edit().putString("dock_packages", valid.joinToString(",")).apply()
-      }
-    }
-    val validIcons = dockIcons.filterKeys { pkg -> pkg in packages }
-    if (validIcons != dockIcons) {
-      dockIcons = validIcons
-      prefs.edit().putString("dock_icons", encodeDockIcons(validIcons)).apply()
-    }
-    if (!prefs.contains("dock_ai_package")) {
-      val auto = detectDefaultAiApp(allApps)
-      aiPackage = auto?.packageName
-      prefs.edit().putString("dock_ai_package", auto?.packageName ?: "").apply()
-    } else {
-      val cur = aiPackage
-      if (cur != null && allApps.none { it.packageName == cur }) {
-        aiPackage = null
-        prefs.edit().putString("dock_ai_package", "").apply()
-      }
-    }
-  }
-
-  fun updateDockPackages(list: List<String>) {
-    val clean = list.distinct().take(4)
-    dockPackages = clean
-    dockConfigured = true
-    prefs.edit().putString("dock_packages", clean.joinToString(",")).apply()
-    val keptIcons = dockIcons.filterKeys { it in clean }
-    if (keptIcons != dockIcons) {
-      dockIcons = keptIcons
-      prefs.edit().putString("dock_icons", encodeDockIcons(keptIcons)).apply()
-    }
-  }
-
-  fun updateDockIcon(pkg: String, iconKey: String) {
-    val updated = dockIcons + (pkg to iconKey)
-    dockIcons = updated
-    prefs.edit().putString("dock_icons", encodeDockIcons(updated)).apply()
-  }
-
-  fun updateAiPackage(pkg: String?) {
-    aiPackage = pkg
-    prefs.edit().putString("dock_ai_package", pkg ?: "").apply()
-  }
-
   // Dynamically discover installed icon packs (Niagara / ADW / GO / Nova style).
   LaunchedEffect(Unit) { iconPacks = discoverIconPacks(context) }
-
-  // Load only the active wallpaper source and skip re-decoding when it has not changed.
-  // (Decoding both wallpapers or re-decoding on every resume spikes native bitmap memory.)
-  LaunchedEffect(wallpaperTick, canReadWallpaper, wallpaperMode) {
-    if (wallpaperMode != MODE_NATIVE) {
-      systemWallpaper = null
-      systemWallpaperId = -1
-      paletteBackdropState.value = null
-    } else {
-      if (!canReadWallpaper) {
-        systemWallpaper = null
-        systemWallpaperId = -1
-      } else {
-        val id =
-          withContext(Dispatchers.IO) {
-            try {
-              WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM)
-            } catch (_: Exception) {
-              -1
-            }
-          }
-        if (systemWallpaper == null || id != systemWallpaperId) {
-          systemWallpaperId = id
-          systemWallpaper = withContext(Dispatchers.IO) { loadSystemWallpaper(context) }
-        }
-      }
-      paletteBackdropState.value =
-        if (systemWallpaper == null) {
-          withContext(Dispatchers.IO) { loadWallpaperPaletteBackdrop(context) }
-        } else {
-          null
-        }
-    }
-  }
-
-  // Custom cropped wallpaper lives in app-private storage and needs no read permission.
-  LaunchedEffect(wallpaperTick, wallpaperMode) {
-    if (wallpaperMode != MODE_CUSTOM) {
-      customWallpaper = null
-      customWallpaperStamp = -1L
-    } else {
-      val file = customWallpaperFile(context)
-      val stamp = if (file.exists()) file.lastModified() * 31L + file.length() else 0L
-      if (customWallpaper == null || stamp != customWallpaperStamp) {
-        customWallpaperStamp = stamp
-        customWallpaper = withContext(Dispatchers.IO) { loadCustomWallpaper(context) }
-      }
-    }
-  }
 
   // Weather: system provider first, else Open-Meteo with coarse location.
   LaunchedEffect(weatherTick, canLocate) {
@@ -574,15 +418,7 @@ internal fun LauncherScreen(
 
   // Refresh live permission state whenever the guide is opened so external changes show immediately.
   LaunchedEffect(guideOpen) {
-    if (guideOpen) {
-      canReadWallpaper = hasWallpaperPermission(context)
-      legacyStorageGranted = isLegacyStorageGranted(context)
-      allFilesAccessGranted = isAllFilesAccessGranted(context)
-      canLocate = hasLocationPermission(context)
-      notificationAccess = MusicRepository.hasAccess(context)
-      postNotificationsGranted = hasNotificationPermission(context)
-      notificationBadgesEnabled = systemNotificationBadgesEnabled(context)
-    }
+    if (guideOpen) refreshRuntimeState()
   }
 
   fun settleDrawer(open: Boolean, animated: Boolean = true) {
@@ -679,9 +515,9 @@ internal fun LauncherScreen(
   // Dark system theme always drives the UI; a dark wallpaper also flips the top block to light text.
   val wallpaperDark =
     darkMode ||
-      (nativeActive && systemWallpaper?.dark == true) ||
-      (nativeActive && systemWallpaper == null && paletteBackdropState.value?.dark == true) ||
-      (wallpaperMode == MODE_CUSTOM && customWallpaper?.dark == true)
+      (nativeActive && wallpaper.systemWallpaper?.dark == true) ||
+      (nativeActive && wallpaper.systemWallpaper == null && wallpaper.paletteBackdrop?.dark == true) ||
+      (wallpaperMode == MODE_CUSTOM && wallpaper.customWallpaper?.dark == true)
 
   // Status bar: dark icons on light surfaces; hide on home when the option is enabled.
   val view = LocalView.current
@@ -742,33 +578,9 @@ internal fun LauncherScreen(
       )
     val availableAboveMusicPx = stackAnchorTopPx - statusTopPx
 
-    // Clock block snaps: 5 equal vertical bands × left / center / right columns.
-    fun snapClockToGrid() {
-      if (clockSize.width == 0 || clockSize.height == 0) return
-      clockOffset =
-        snapClockOffset(
-          current = clockOffset,
-          clockSize = clockSize,
-          screenWpx = screenWpx,
-          screenHpx = screenHpx,
-          screenScale = s,
-          density = density.density,
-          statusTopPx = statusTopPx,
-          navBottomPx = navBottomPx,
-          dockReserveDp = dockReserveDp,
-          centered = clockCentered,
-        )
-      prefs
-        .edit()
-        .putFloat("pos_clock_x", clockOffset.x)
-        .putFloat("pos_clock_y", clockOffset.y)
-        .apply()
-    }
-
-    fun finishClockDrag() {
-      snapClockToGrid()
-      draggingComponent = false
-      suppressSwipeUntil = SystemClock.uptimeMillis() + 250
+    fun persistClockOffset(value: Offset) {
+      clockOffset = value
+      prefs.edit().putFloat("pos_clock_x", value.x).putFloat("pos_clock_y", value.y).apply()
     }
 
     Box(
@@ -881,10 +693,10 @@ internal fun LauncherScreen(
       Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
         WallpaperBackdrop(
           mode = wallpaperMode,
-          systemWallpaper = systemWallpaper,
+          systemWallpaper = wallpaper.systemWallpaper,
           darkMode = darkMode,
           ambientThemeKey = ambientThemeKey,
-          customWallpaper = customWallpaper,
+          customWallpaper = wallpaper.customWallpaper,
           ambientPaletteOverride = dynamicAmbient,
         )
       }
@@ -899,98 +711,47 @@ internal fun LauncherScreen(
             transformOrigin = TransformOrigin(0.5f, 0.5f)
           }
       ) {
-      // Top-left: date, huge time, weather glass pill (long-press to drag freely)
-      Column(
-        modifier =
-          Modifier.align(if (clockCentered) Alignment.TopCenter else Alignment.TopStart)
-            .padding(top = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding())
-            .padding(start = if (clockCentered) d(0f) else d(28f), top = d(30f))
-            .offset(x = if (clockCentered) d(0f) else d(clockOffset.x), y = d(clockOffset.y))
-            .onSizeChanged { clockSize = it }
-            .onGloballyPositioned { clockBounds = it.boundsInRoot() }
-            .pointerInput(clockSize, screenWpx, screenHpx, s, clockCentered) {
-              detectDragGesturesAfterLongPress(
-                onDragStart = {
-                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                  draggingComponent = true
-                },
-                onDragEnd = { finishClockDrag() },
-                onDragCancel = { finishClockDrag() },
-                onDrag = { change, dragAmount ->
-                  change.consume()
-                  val unit = s * density.density
-                  val defaultLeft =
-                    if (clockCentered) (screenWpx - clockSize.width) / 2f else 28f * unit
-                  val defaultTop = statusTopPx + 30f * unit
-                  val curX = defaultLeft + if (clockCentered) 0f else clockOffset.x * unit
-                  val curY = defaultTop + clockOffset.y * unit
-                  val maxX = max(0f, screenWpx - clockSize.width)
-                  val maxY =
-                    max(statusTopPx, screenHpx - navBottomPx - dockReserveDp * unit - clockSize.height)
-                  val nx =
-                    if (clockCentered) defaultLeft else (curX + dragAmount.x).coerceIn(0f, maxX)
-                  val ny = (curY + dragAmount.y).coerceIn(statusTopPx, maxY)
-                  clockOffset =
-                    Offset(
-                      if (clockCentered) 0f else (nx - defaultLeft) / unit,
-                      (ny - defaultTop) / unit,
-                    )
-                },
-              )
-            },
-        horizontalAlignment = if (clockCentered) Alignment.CenterHorizontally else Alignment.Start,
-      ) {
-        Text(
-          text = clock.date,
-          modifier =
-            Modifier.clip(RoundedCornerShape(50))
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-              ) { openCalendarApp(context) },
-          fontSize = t(14f),
-          fontWeight = FontWeight.Medium,
-          color = if (wallpaperDark) Color.White.copy(alpha = 0.82f) else P.subInk,
-          lineHeight = t(20f),
-        )
-        Spacer(Modifier.height(d(2f)))
-        Text(
-          text = clock.time,
-          fontSize = t(76f),
-          fontWeight = FontWeight.Bold,
-          color = if (wallpaperDark) Color.White else P.ink,
-          lineHeight = t(84f),
-          // Optically align the big digits with the date glyph's left edge.
-          modifier =
-            Modifier.offset(x = if (clockCentered) d(0f) else d(-2.5f))
-              .clip(RoundedCornerShape(50))
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-              ) { openAlarmClock(context) },
-        )
-        Spacer(Modifier.height(d(4f)))
-        WeatherLine(
-          weather = weather,
-          lightOnDark = wallpaperDark,
-          hasLocationPermission = canLocate,
-          d = d,
-          t = t,
-          onClick = {
-            if (weather == null) {
-              if (!canLocate) {
-                try {
-                  requestLocationPermission.launch(locationPermission())
-                } catch (_: Exception) {}
-              } else {
-                weatherTick++
-              }
+      HomeClockBlock(
+        d = d,
+        t = t,
+        date = clock.date,
+        time = clock.time,
+        lightOnDark = wallpaperDark,
+        weather = weather,
+        hasLocationPermission = canLocate,
+        centered = clockCentered,
+        offset = clockOffset,
+        onOffsetChange = { clockOffset = it },
+        onDragStarted = { draggingComponent = true },
+        onDragFinished = {
+          persistClockOffset(clockOffset)
+          draggingComponent = false
+          suppressSwipeUntil = SystemClock.uptimeMillis() + 250
+        },
+        onBoundsChange = { clockBounds = it },
+        screenWpx = screenWpx,
+        screenHpx = screenHpx,
+        screenScale = s,
+        statusTopPx = statusTopPx,
+        navBottomPx = navBottomPx,
+        dockReserveDp = dockReserveDp,
+        onCalendarClick = { openCalendarApp(context) },
+        onTimeClick = { openAlarmClock(context) },
+        onWeatherClick = {
+          if (weather == null) {
+            if (!canLocate) {
+              try {
+                requestLocationPermission.launch(locationPermission())
+              } catch (_: Exception) {}
             } else {
-              openWeatherApp(context)
+              weatherTick++
             }
-          },
-        )
-      }
+          } else {
+            openWeatherApp(context)
+          }
+        },
+        modifier = Modifier.align(if (clockCentered) Alignment.TopCenter else Alignment.TopStart),
+      )
 
       // Minimal dock scrim: transparent to 66% dark, keeps icon-only dock readable on any wallpaper.
       Box(
@@ -1032,7 +793,7 @@ internal fun LauncherScreen(
       )
 
       HomeDock(
-        slots = dockSlots,
+        slots = dock.slots,
         lightOnDark = wallpaperDark,
         d = d,
         t = t,
@@ -1042,7 +803,7 @@ internal fun LauncherScreen(
           contextMenuApp = it
         },
         onAiClick = {
-          val target = aiApp
+          val target = dock.aiApp
           if (target != null) {
             launchApp(context, target)
           } else {
@@ -1221,12 +982,12 @@ internal fun LauncherScreen(
           dockSettings =
             DockSettingsState(
               apps = allApps,
-              dockPackages = dockPackages,
-              onDockPackagesChange = ::updateDockPackages,
-              dockIcons = dockIcons,
-              onDockIconChange = ::updateDockIcon,
-              aiPackage = aiPackage,
-              onAiPackageChange = ::updateAiPackage,
+              dockPackages = dock.packages,
+              onDockPackagesChange = dock::updatePackages,
+              dockIcons = dock.icons,
+              onDockIconChange = dock::updateIcon,
+              aiPackage = dock.aiPackage,
+              onAiPackageChange = dock::updateAiPackage,
               startAiPicker = aiPickerAutoOpen,
               onAiPickerConsumed = { aiPickerAutoOpen = false },
             ),
@@ -1277,87 +1038,36 @@ internal fun LauncherScreen(
       }
 
       if (guideOpen) {
-        PermissionGuideScreen(
+        LauncherPermissionGuide(
           d = d,
           t = t,
-          steps =
-            listOf(
-              PermissionStep(
-                index = "1",
-                title = "壁纸与照片权限",
-                description =
-                  when {
-                    legacyStorageGranted || allFilesAccessGranted ->
-                      "已获得壁纸读取权限，可读取系统壁纸，玻璃卡片使用真实壁纸模糊与折射采样。"
-                    canReadWallpaper ->
-                      "当前为壁纸主色调回退：Android 13+ 系统未授予存储权限（READ_EXTERNAL_STORAGE），无法读取壁纸像素。"
-                    else -> "用于读取系统壁纸并给液态玻璃卡片采样；未授权时玻璃会使用壁纸主色调回退。"
-                  },
-                granted = canReadWallpaper,
-                actionLabel = "去授权",
-                onAction = {
-                  try {
-                    requestWallpaperPermission.launch(wallpaperPermissions())
-                  } catch (_: Exception) {}
-                },
-                note =
-                  if (!legacyStorageGranted && !allFilesAccessGranted) {
-                    "Android 13+ 若系统未弹出存储权限窗口，可点击下方「开启所有文件访问权限」；开启后返回桌面会自动刷新为真实壁纸模糊。"
-                  } else {
-                    null
-                  },
-                secondaryLabel =
-                  if (!legacyStorageGranted && !allFilesAccessGranted) "开启所有文件访问权限（真实壁纸模糊）" else null,
-                onSecondary =
-                  if (!legacyStorageGranted && !allFilesAccessGranted) {
-                    { openAllFilesAccessSettings(context) }
-                  } else {
-                    null
-                  },
-              ),
-              PermissionStep(
-                index = "2",
-                title = "定位权限",
-                description = "用于获取所在城市的实时天气；未授权时天气会按缓存或手动刷新显示。",
-                granted = canLocate,
-                actionLabel = "去授权",
-                onAction = {
-                  try {
-                    requestLocationPermission.launch(locationPermission())
-                  } catch (_: Exception) {}
-                },
-              ),
-              PermissionStep(
-                index = "3",
-                title = "通知使用权与系统通知权限",
-                description = "用于读取系统媒体会话与系统通知，在桌面显示音乐卡片和主屏通知胶囊；同时需要允许 Auros Launcher 发送系统通知。",
-                granted = notificationAccess && postNotificationsGranted,
-                actionLabel = if (!postNotificationsGranted) "开启系统通知权限" else "去开启",
-                onAction = {
-                  if (!postNotificationsGranted && Build.VERSION.SDK_INT >= 33) {
-                    try {
-                      requestPostNotificationsPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    } catch (_: Exception) {}
-                  } else {
-                    MusicRepository.openAccessSettings(context)
-                  }
-                },
-                note =
-                  if (notificationAccess && !notificationBadgesEnabled) {
-                    "系统通知圆点当前未开启，Dock 上的未读角标可能无法显示，可前往系统设置开启。"
-                  } else {
-                    null
-                  },
-                secondaryLabel =
-                  if (notificationAccess && !notificationBadgesEnabled) "前往系统通知设置" else null,
-                onSecondary =
-                  if (notificationAccess && !notificationBadgesEnabled) {
-                    { openAppNotificationSettings(context) }
-                  } else {
-                    null
-                  },
-              ),
-            ),
+          canReadWallpaper = canReadWallpaper,
+          legacyStorageGranted = legacyStorageGranted,
+          allFilesAccessGranted = allFilesAccessGranted,
+          canLocate = canLocate,
+          notificationAccess = notificationAccess,
+          postNotificationsGranted = postNotificationsGranted,
+          notificationBadgesEnabled = notificationBadgesEnabled,
+          onRequestWallpaper = {
+            try {
+              requestWallpaperPermission.launch(wallpaperPermissions())
+            } catch (_: Exception) {}
+          },
+          onOpenAllFilesAccess = { openAllFilesAccessSettings(context) },
+          onRequestLocation = {
+            try {
+              requestLocationPermission.launch(locationPermission())
+            } catch (_: Exception) {}
+          },
+          onRequestPostNotifications = {
+            if (Build.VERSION.SDK_INT >= 33) {
+              try {
+                requestPostNotificationsPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+              } catch (_: Exception) {}
+            }
+          },
+          onOpenNotificationAccess = { MusicRepository.openAccessSettings(context) },
+          onOpenAppNotificationSettings = { openAppNotificationSettings(context) },
           onFinish = {
             if (canReadWallpaper && canLocate && notificationAccess && postNotificationsGranted) {
               prefs.edit().putBoolean("perm_guide_seen", true).apply()

@@ -4,61 +4,27 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import com.zmszm.lightlauncher.config.AmbientPalette
-import com.zmszm.lightlauncher.config.GlassStyleItems
-import com.zmszm.lightlauncher.config.ICON_SHAPE_ROUNDED
 import com.zmszm.lightlauncher.config.ICON_SOURCE_DEFAULT
 import com.zmszm.lightlauncher.config.ICON_SOURCE_SYSTEM
 import com.zmszm.lightlauncher.config.ICON_STYLE_ANYCONS
@@ -80,8 +46,6 @@ import com.zmszm.lightlauncher.data.saveCroppedWallpaper
 import com.zmszm.lightlauncher.data.saveCustomFont
 import com.zmszm.lightlauncher.data.saveCustomIcon
 import com.zmszm.lightlauncher.model.AppEntry
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 private val EditorWallpaperChoices =
   listOf(
@@ -492,281 +456,5 @@ internal fun ThemeEditorScreen(
         },
       )
     }
-  }
-}
-
-@Composable
-private fun ThemePreviewCard(
-  d: (Float) -> Dp,
-  t: (Float) -> TextUnit,
-  darkMode: Boolean,
-  ambientPalette: AmbientPalette,
-  glassStyleKey: String,
-  iconStyleKey: String,
-  iconShapeKey: String,
-  apps: List<AppEntry>,
-) {
-  val palette = P
-  val shape = RoundedCornerShape(d(26f))
-  val ink = if (darkMode) Color.White else Color(0xFF17181C)
-  val glassLabel = GlassStyleItems.firstOrNull { it.key == glassStyleKey }?.label ?: "标准"
-  Box(
-    modifier =
-      Modifier.fillMaxWidth()
-        .height(d(210f))
-        .clip(shape)
-        .background(
-          Brush.linearGradient(
-            listOf(
-              ambientPalette.top,
-              ambientPalette.glowTop,
-              ambientPalette.glowLeft,
-              ambientPalette.glowRight,
-            )
-          )
-        )
-        .border(1.dp, palette.optionBorder, shape)
-        .padding(d(16f))
-  ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-      Text(
-        text = "12月18日 · 星期五",
-        fontSize = t(11f),
-        color = ink.copy(alpha = 0.82f),
-        lineHeight = t(15f),
-      )
-      Text(
-        text = "02:33",
-        fontSize = t(42f),
-        fontWeight = FontWeight.Bold,
-        color = ink,
-        lineHeight = t(46f),
-      )
-      Text(
-        text = "咸阳市 · 阴 0°",
-        fontSize = t(11f),
-        color = ink.copy(alpha = 0.86f),
-        lineHeight = t(15f),
-      )
-      Spacer(Modifier.weight(1f))
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        apps.take(4).forEach { app ->
-          val visual = iconVisual(app, iconStyleKey, palette, darkMode)
-          val iconShape = if (iconShapeKey == ICON_SHAPE_ROUNDED) RoundedCornerShape(d(13f)) else CircleShape
-          Box(
-            modifier =
-              Modifier.size(d(36f))
-                .clip(iconShape)
-                .background(visual.bg)
-                .border(1.dp, visual.border, iconShape),
-            contentAlignment = Alignment.Center,
-          ) {
-            val mono = if (visual.monochrome) app.monochrome else null
-            if (mono != null) {
-              Image(
-                bitmap = mono,
-                contentDescription = app.label,
-                modifier = Modifier.fillMaxSize().padding(d(5f)),
-                contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.tint(visual.tint),
-              )
-            } else {
-              Image(
-                bitmap = app.icon,
-                contentDescription = app.label,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-              )
-            }
-          }
-          Spacer(Modifier.width(d(8f)))
-        }
-        Spacer(Modifier.weight(1f))
-      }
-      Spacer(Modifier.height(d(10f)))
-      val pillShape = RoundedCornerShape(d(17f))
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .height(d(34f))
-            .clip(pillShape)
-            .background(palette.pillBg)
-            .border(1.dp, palette.pillBorder, pillShape)
-            .padding(horizontal = d(12f)),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = "问 AI：今天做什么？",
-          fontSize = t(12f),
-          fontWeight = FontWeight.Medium,
-          color = palette.ink,
-          modifier = Modifier.weight(1f),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(text = "${glassLabel}玻璃", fontSize = t(10f), color = palette.subInk, maxLines = 1)
-      }
-    }
-  }
-}
-
-@Composable
-private fun AppPickerOverlay(
-  d: (Float) -> Dp,
-  t: (Float) -> TextUnit,
-  apps: List<AppEntry>,
-  iconRevision: Int,
-  onDismiss: () -> Unit,
-  onPick: (AppEntry) -> Unit,
-  onReset: (AppEntry) -> Unit,
-) {
-  val context = LocalContext.current
-  SheetOverlayScaffold(d = d, top = 8f, bottom = 8f) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(text = "自定义应用图标", fontSize = t(20f), fontWeight = FontWeight.Bold, color = P.ink)
-      Spacer(Modifier.weight(1f))
-      SheetPill(d, t, "返回", onDismiss)
-    }
-    Spacer(Modifier.height(d(4f)))
-    Text(
-      text = "点击应用为其选择新图标；已自定义的应用可单独重置。",
-      fontSize = t(11f),
-      color = P.subInk,
-      lineHeight = t(15f),
-    )
-    Spacer(Modifier.height(d(8f)))
-    Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-      apps.forEach { app ->
-        val customized = remember(app, iconRevision) { hasCustomIcon(context, app.packageName, app.activityName) }
-        AppListRow(
-          app = app,
-          d = d,
-          t = t,
-          iconSize = 40f,
-          iconCircle = true,
-          subtitle = if (customized) "已自定义图标" else app.packageName,
-          trailing = {
-            if (customized) {
-              Text(
-                text = "重置",
-                fontSize = t(12f),
-                fontWeight = FontWeight.Medium,
-                color = P.ink,
-                modifier =
-                  Modifier.clip(RoundedCornerShape(d(14f)))
-                    .clickable { onReset(app) }
-                    .padding(horizontal = d(10f), vertical = d(6f)),
-              )
-            } else {
-              Text(text = "选择", fontSize = t(12f), color = P.subInk)
-            }
-          },
-          onClick = { onPick(app) },
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun WallpaperCropScreen(
-  bitmap: Bitmap,
-  d: (Float) -> Dp,
-  t: (Float) -> TextUnit,
-  onCancel: () -> Unit,
-  onApply: (zoom: Float, offsetXFraction: Float, offsetYFraction: Float, viewportAspect: Float) -> Unit,
-) {
-  val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
-  var zoom by remember { mutableFloatStateOf(1f) }
-  var offset by remember { mutableStateOf(Offset.Zero) }
-  var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-
-  fun baseScaleFor(width: Int, height: Int): Float =
-    if (width <= 0 || height <= 0) 1f
-    else max(width / bitmap.width.toFloat(), height / bitmap.height.toFloat())
-
-  fun clampOffset(next: Offset, nextZoom: Float, width: Int, height: Int): Offset {
-    if (width <= 0 || height <= 0) return Offset.Zero
-    val scale = baseScaleFor(width, height) * nextZoom
-    val maxX = ((bitmap.width * scale - width) / 2f).coerceAtLeast(0f)
-    val maxY = ((bitmap.height * scale - height) / 2f).coerceAtLeast(0f)
-    return Offset(next.x.coerceIn(-maxX, maxX), next.y.coerceIn(-maxY, maxY))
-  }
-
-  Box(
-    modifier =
-      Modifier.fillMaxSize()
-        .background(Color.Black)
-        .onSizeChanged { viewportSize = it }
-  ) {
-    Canvas(
-      modifier =
-        Modifier.fillMaxSize().pointerInput(bitmap) {
-          detectTransformGestures { _, pan, zoomChange, _ ->
-            val nextZoom = (zoom * zoomChange).coerceIn(1f, 4f)
-            zoom = nextZoom
-            offset = clampOffset(offset + pan, nextZoom, viewportSize.width, viewportSize.height)
-          }
-        }
-    ) {
-      val base = baseScaleFor(size.width.toInt(), size.height.toInt())
-      val scale = base * zoom
-      val dw = bitmap.width * scale
-      val dh = bitmap.height * scale
-      val left = (size.width - dw) / 2f + offset.x
-      val top = (size.height - dh) / 2f + offset.y
-      drawImage(
-        image = imageBitmap,
-        dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
-        dstSize = IntSize(dw.roundToInt().coerceAtLeast(1), dh.roundToInt().coerceAtLeast(1)),
-        filterQuality = FilterQuality.High,
-      )
-      // Subtle inner frame to indicate the crop viewport (actual crop is the whole viewport).
-      drawRoundRect(
-        color = Color.White.copy(alpha = 0.22f),
-        style = Stroke(width = 1.5.dp.toPx()),
-      )
-    }
-
-    Row(
-      modifier =
-        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = d(16f), vertical = d(10f)),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(text = "裁剪壁纸", fontSize = t(16f), fontWeight = FontWeight.Bold, color = Color.White)
-      Spacer(Modifier.weight(1f))
-      val pill = RoundedCornerShape(d(18f))
-      Box(
-        modifier =
-          Modifier.clip(pill).background(Color.Black.copy(alpha = 0.45f)).clickable { onCancel() }
-            .padding(horizontal = d(14f), vertical = d(8f))
-      ) {
-        Text(text = "取消", fontSize = t(13f), color = Color.White)
-      }
-      Spacer(Modifier.width(d(8f)))
-      Box(
-        modifier =
-          Modifier.clip(pill).background(Color.White.copy(alpha = 0.92f)).clickable {
-            val vw = viewportSize.width
-            val vh = viewportSize.height
-            if (vw > 0 && vh > 0) {
-              onApply(
-                zoom,
-                offset.x / vw,
-                offset.y / vh,
-                vh.toFloat() / vw.toFloat(),
-              )
-            }
-          }.padding(horizontal = d(16f), vertical = d(8f))
-      ) {
-        Text(text = "完成", fontSize = t(13f), fontWeight = FontWeight.Medium, color = Color(0xFF17181C))
-      }
-    }
-    Text(
-      text = "拖动平移 · 双指缩放",
-      fontSize = t(12f),
-      color = Color.White.copy(alpha = 0.82f),
-      modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = d(20f)),
-    )
   }
 }
