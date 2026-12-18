@@ -11,6 +11,12 @@
 > [!NOTE]
 > 当前版本为 1.0，功能与交互可能随版本更新继续调整。应用需要 Android 12 及以上系统。
 
+## 界面预览
+
+| 主屏幕 | 应用抽屉 | 抽屉过渡（整屏模糊 + 遮罩） |
+| :---: | :---: | :---: |
+| ![主屏幕](docs/assets/screenshots/home.webp) | ![应用抽屉](docs/assets/screenshots/drawer.webp) | ![抽屉过渡](docs/assets/screenshots/drawer-transition.webp) |
+
 ## 核心功能
 
 | 功能 | 说明 |
