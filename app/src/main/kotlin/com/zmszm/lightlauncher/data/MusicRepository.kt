@@ -102,30 +102,20 @@ internal object MusicRepository {
 
   fun skipPrevious(context: Context) = skip(context, next = false)
 
-  /**
-   * Cycles the player's play mode (shuffle / repeat / order) through a matching media-session
-   * custom action exposed by the playing app (e.g. NetEase's "播放模式"). Returns false when the
-   * player does not expose such an action.
-   */
-  fun togglePlayMode(context: Context): Boolean {
-    val controller = findBestSession(context) ?: return false
-    val actions = controller.playbackState?.customActions ?: return false
-    val action =
-      actions.firstOrNull { ca ->
-        val name = ca.name?.toString().orEmpty()
-        val act = ca.action.orEmpty()
-        name.contains("播放模式") ||
-          name.contains("shuffle", ignoreCase = true) ||
-          name.contains("repeat", ignoreCase = true) ||
-          act.contains("shuffle", ignoreCase = true) ||
-          act.contains("repeat", ignoreCase = true)
-      } ?: return false
-    return try {
-      controller.transportControls.sendCustomAction(action, null)
-      true
-    } catch (_: Exception) {
-      false
-    }
+  /** Opens the app that owns the current playback session. */
+  fun openCurrentApp(context: Context) {
+    val pkg =
+      try {
+        findBestSession(context)?.packageName
+      } catch (_: Exception) {
+        null
+      } ?: activePackage()
+    if (pkg.isNullOrBlank()) return
+    try {
+      val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return
+      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+      context.startActivity(launch)
+    } catch (_: Exception) {}
   }
 
   fun togglePlay(context: Context) {

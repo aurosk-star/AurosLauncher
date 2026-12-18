@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(
+  androidx.compose.material3.ExperimentalMaterial3Api::class,
+  androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 
 package com.zmszm.lightlauncher.ui
 
@@ -14,8 +17,12 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -28,42 +35,50 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +86,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -78,12 +94,14 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -134,7 +152,6 @@ import com.zmszm.lightlauncher.model.AppEntry
 import com.zmszm.lightlauncher.model.LoadedWallpaper
 import com.zmszm.lightlauncher.ui.components.AppDrawerSheet
 import com.zmszm.lightlauncher.ui.components.AppLongPressDialog
-import com.zmszm.lightlauncher.ui.components.CARD_W
 import com.zmszm.lightlauncher.ui.components.DockSettingsState
 import com.zmszm.lightlauncher.ui.components.DockSlot
 import com.zmszm.lightlauncher.ui.components.NotificationSettings
@@ -153,6 +170,7 @@ import com.zmszm.lightlauncher.util.isDefaultHome
 import com.zmszm.lightlauncher.util.isRemovableApp
 import com.zmszm.lightlauncher.util.launchApp
 import com.zmszm.lightlauncher.util.openAlarmClock
+import com.zmszm.lightlauncher.util.expandNotificationPanel
 import com.zmszm.lightlauncher.util.openAppDetails
 import com.zmszm.lightlauncher.util.openCalendarApp
 import com.zmszm.lightlauncher.util.uninstallApp
@@ -195,8 +213,10 @@ internal fun LauncherScreen(
 
   var allApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
   var refreshTick by remember { mutableIntStateOf(0) }
-  // 0 = closed, 1 = app drawer, 2 = launcher settings (single native bottom sheet)
+  // 0 = closed, 1 = app drawer
   var sheetPage by remember { mutableIntStateOf(0) }
+  var drawerProgress by remember { mutableFloatStateOf(0f) }
+  val drawerScope = rememberCoroutineScope()
   var isDefault by remember { mutableStateOf(isDefaultHome(context)) }
   var iconPackKey by remember { mutableStateOf(initialTheme.iconPackKey) }
   var iconPacks by remember { mutableStateOf<List<IconPackInfo>>(emptyList()) }
@@ -259,6 +279,7 @@ internal fun LauncherScreen(
   var postNotificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
   var notificationBadgesEnabled by remember { mutableStateOf(systemNotificationBadgesEnabled(context)) }
   var notificationsEnabled by remember { mutableStateOf(prefs.getBoolean("notif_home_enabled", true)) }
+  var hideStatusBar by remember { mutableStateOf(prefs.getBoolean("hide_status_bar", false)) }
   var dockBadgesEnabled by remember { mutableStateOf(prefs.getBoolean("notif_dock_badge", true)) }
   var hideOngoingNotifications by remember { mutableStateOf(prefs.getBoolean("notif_hide_ongoing", true)) }
   var privacyNotifications by remember { mutableStateOf(prefs.getBoolean("notif_privacy", false)) }
@@ -294,8 +315,9 @@ internal fun LauncherScreen(
   }
   val backdrop = rememberLayerBackdrop(onDraw = backdropDrawing)
   val glassMaterial: GlassParams? = remember(glassStyleKey) { glassParamsFor(glassStyleKey) }
-  // Open straight to the full drawer in one animation (no half-height stop / relayout).
-  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  // Every non-solid (glass) surface uses the unified dark glass + white controls treatment;
+  // the solid fallback follows the regular light/dark theme palette.
+  val glassDark = glassMaterial != null || darkMode
 
   val requestDefaultLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -365,9 +387,6 @@ internal fun LauncherScreen(
           notificationBadgesEnabled = systemNotificationBadgesEnabled(context)
           reloadThemePrefs()
           customFontFamily = loadCustomFontFamily(context)
-          refreshTick++
-          wallpaperTick++
-          weatherTick++
         }
       }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -566,8 +585,33 @@ internal fun LauncherScreen(
     }
   }
 
+  fun settleDrawer(open: Boolean, animated: Boolean = true) {
+    if (!animated) {
+      drawerProgress = if (open) 1f else 0f
+      sheetPage = if (open) 1 else 0
+      return
+    }
+    sheetPage = 1
+    drawerScope.launch {
+      animate(
+        initialValue = drawerProgress,
+        targetValue = if (open) 1f else 0f,
+        animationSpec =
+          if (open) {
+            spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+          } else {
+            tween(220)
+          },
+      ) { value, _ ->
+        drawerProgress = value
+      }
+      if (!open) sheetPage = 0
+    }
+  }
+
   // Keep Back on Home when no sheet is open; sheets handle Back themselves.
   BackHandler(enabled = notificationsExpanded) { notificationsExpanded = false }
+  BackHandler(enabled = sheetPage == 1) { settleDrawer(false) }
   BackHandler(enabled = sheetPage == 0 && !editorOpen && !settingsOpen && !guideOpen && !notificationsExpanded) {}
   BackHandler(enabled = editorOpen) { editorOpen = false }
   BackHandler(enabled = settingsOpen) { settingsOpen = false }
@@ -639,14 +683,34 @@ internal fun LauncherScreen(
       (nativeActive && systemWallpaper == null && paletteBackdropState.value?.dark == true) ||
       (wallpaperMode == MODE_CUSTOM && customWallpaper?.dark == true)
 
-  // Flip status bar icon polarity when a dark native wallpaper sits behind them.
+  // Status bar: dark icons on light surfaces; hide on home when the option is enabled.
   val view = LocalView.current
-  DisposableEffect(wallpaperDark, view) {
+  val homeChromeVisible = sheetPage == 1 || editorOpen || settingsOpen || guideOpen
+  DisposableEffect(wallpaperDark, darkMode, sheetPage, hideStatusBar, editorOpen, settingsOpen, guideOpen, view) {
     val window = (view.context as? Activity)?.window
-    if (window != null) {
-      WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !wallpaperDark
+    val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+    val applyBars = {
+      if (controller != null) {
+        val lightBars =
+          if (sheetPage == 1) {
+            if (glassMaterial != null) !wallpaperDark else !darkMode
+          } else {
+            !wallpaperDark
+          }
+        if (hideStatusBar && !homeChromeVisible) {
+          controller.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+          controller.show(WindowInsetsCompat.Type.statusBars())
+        }
+        controller.isAppearanceLightStatusBars = lightBars
+        controller.isAppearanceLightNavigationBars = lightBars
+      }
     }
-    onDispose {}
+    applyBars()
+    // Re-apply once the settings dialog window has finished dismissing and focus is back on home.
+    val delayed = Runnable { applyBars() }
+    view.postDelayed(delayed, 220)
+    onDispose { view.removeCallbacks(delayed) }
   }
 
   val baseTextStyle = LocalTextStyle.current
@@ -662,7 +726,7 @@ internal fun LauncherScreen(
     val haptic = LocalHapticFeedback.current
     val screenWpx = with(density) { maxWidth.toPx() }
     val screenHpx = with(density) { maxHeight.toPx() }
-    val statusTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
+    val statusTopPx = with(density) { WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding().toPx() }
     val navBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
     val dockReserveDp = 102f
     val unitPx = with(density) { d(1f).toPx() }
@@ -712,34 +776,71 @@ internal fun LauncherScreen(
         Modifier.fillMaxSize().pointerInput(Unit) {
           var total = 0f
           var startedInNotification = false
+          var panelExpanded = false
+          var draggingDrawer = false
+          var drawerCandidate = false
           val openThreshold = 28.dp.toPx()
-          fun maybeOpen() {
+          val drawerHeightPx = screenHpx * 0.90f
+          val drawerOpenThreshold = drawerHeightPx * 0.16f
+          fun maybeOpenPanel() {
             if (
-              !draggingComponent &&
+              !panelExpanded &&
+                !draggingDrawer &&
+                !draggingComponent &&
                 !startedInNotification &&
                 SystemClock.uptimeMillis() >= suppressSwipeUntil &&
-                total <= -openThreshold &&
-                sheetPage == 0
+                total >= openThreshold &&
+                sheetPage == 0 &&
+                !editorOpen &&
+                !settingsOpen &&
+                !guideOpen
             ) {
+              panelExpanded = true
               notificationsExpanded = false
-              sheetPage = 1
+              expandNotificationPanel(context)
             }
           }
           detectVerticalDragGestures(
             onDragStart = { offset ->
               total = 0f
+              panelExpanded = false
+              draggingDrawer = false
               startedInNotification = notificationBounds?.contains(offset) == true
+              drawerCandidate =
+                !draggingComponent &&
+                  !startedInNotification &&
+                  SystemClock.uptimeMillis() >= suppressSwipeUntil &&
+                  sheetPage == 0 &&
+                  !editorOpen &&
+                  !settingsOpen &&
+                  !guideOpen
             },
             onVerticalDrag = { _, dragAmount ->
-              if (draggingComponent || startedInNotification) {
+              if (!drawerCandidate || draggingComponent || startedInNotification) {
                 total = 0f
               } else {
                 total += dragAmount
-                // React while the finger is still moving instead of waiting for lift-off.
-                maybeOpen()
+                if (draggingDrawer || total < 0f) {
+                  // Drawer follows the finger 1:1 until release.
+                  draggingDrawer = true
+                  val next = (-total / drawerHeightPx).coerceIn(0f, 1f)
+                  if (sheetPage == 0) sheetPage = 1
+                  drawerProgress = next
+                } else {
+                  maybeOpenPanel()
+                }
               }
             },
-            onDragEnd = { maybeOpen() },
+            onDragEnd = {
+              if (draggingDrawer) {
+                settleDrawer(open = (-total) >= drawerOpenThreshold)
+              } else {
+                maybeOpenPanel()
+              }
+            },
+            onDragCancel = {
+              if (draggingDrawer) settleDrawer(open = false)
+            },
           )
         }
         .pointerInput(Unit) {
@@ -760,7 +861,23 @@ internal fun LauncherScreen(
           )
         }
     ) {
+      // Wallpaper + foreground share one full-screen blur layer so the drawer animation costs a
+      // single RenderEffect pass instead of two.
+      Box(
+        modifier =
+          Modifier.fillMaxSize().graphicsLayer {
+            val p = drawerProgress
+            renderEffect =
+              if (p > 0.005f) {
+                val radius = 14f * density.density * p
+                BlurEffect(radius, radius, TileMode.Clamp)
+              } else {
+                null
+              }
+          }
+      ) {
       // Backdrop source: pure wallpaper only (no veil/scrim baked in). Glass samples clean colours.
+      // Drawn full-screen in every mode so the drawer can blur the whole wallpaper evenly.
       Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
         WallpaperBackdrop(
           mode = wallpaperMode,
@@ -771,19 +888,22 @@ internal fun LauncherScreen(
           ambientPaletteOverride = dynamicAmbient,
         )
       }
-      // Readability veil sits above the source but below clock and glass, so it never pollutes sampling.
-      ReadabilityVeil(
-        visible =
-          (nativeActive && (systemWallpaper != null || paletteBackdropState.value != null)) ||
-            (wallpaperMode == MODE_CUSTOM && customWallpaper != null),
-        wallpaperDark = wallpaperDark,
-      )
-
+      // Foreground layer scales down as the app drawer opens; blur comes from the parent layer.
+      Box(
+        modifier =
+          Modifier.fillMaxSize().graphicsLayer {
+            val p = drawerProgress
+            val scale = 1f - 0.08f * p
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0.5f, 0.5f)
+          }
+      ) {
       // Top-left: date, huge time, weather glass pill (long-press to drag freely)
       Column(
         modifier =
           Modifier.align(if (clockCentered) Alignment.TopCenter else Alignment.TopStart)
-            .statusBarsPadding()
+            .padding(top = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding())
             .padding(start = if (clockCentered) d(0f) else d(28f), top = d(30f))
             .offset(x = if (clockCentered) d(0f) else d(clockOffset.x), y = d(clockOffset.y))
             .onSizeChanged { clockSize = it }
@@ -872,11 +992,24 @@ internal fun LauncherScreen(
         )
       }
 
+      // Minimal dock scrim: transparent to 66% dark, keeps icon-only dock readable on any wallpaper.
+      Box(
+        modifier =
+          Modifier.align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(d(260f))
+            .background(
+              Brush.verticalGradient(
+                listOf(Color.Transparent, Color(0x2E0A1020), Color(0xA80A1020))
+              )
+            )
+      )
+
       // Bottom cluster: full-screen glass overlay so the music card can be dragged anywhere.
       GlassActionCluster(
         backdrop = backdrop,
         material = glassMaterial,
-        darkMode = darkMode,
+        darkMode = glassDark,
         d = d,
         t = t,
         initialMusicOffset =
@@ -900,9 +1033,7 @@ internal fun LauncherScreen(
 
       HomeDock(
         slots = dockSlots,
-        backdrop = backdrop,
-        material = glassMaterial,
-        darkMode = darkMode,
+        lightOnDark = wallpaperDark,
         d = d,
         t = t,
         onLaunch = { launchApp(context, it) },
@@ -928,8 +1059,8 @@ internal fun LauncherScreen(
         modifier =
           Modifier.align(Alignment.BottomCenter)
             .navigationBarsPadding()
-            .width(d(CARD_W))
-            .padding(bottom = d(36f)),
+            .fillMaxWidth()
+            .padding(start = d(20f), end = d(20f), bottom = d(36f)),
       )
 
       if (notificationGroups.isNotEmpty()) {
@@ -940,12 +1071,13 @@ internal fun LauncherScreen(
           availableAbovePx = availableAboveMusicPx,
           backdrop = backdrop,
           material = glassMaterial,
-          darkMode = darkMode,
+          darkMode = glassDark,
+          wallpaperDark = wallpaperDark,
           d = d,
           t = t,
           onExpandChange = { notificationsExpanded = it },
           onOpen = { group -> NotificationRepository.openLatest(context, group) },
-          onClearGroup = { group -> NotificationRepository.clearGroup(group) },
+          onClearEntry = { group, entry -> NotificationRepository.dismissEntry(group, entry) },
           onClearAll = {
             NotificationRepository.clearAll()
             notificationsExpanded = false
@@ -956,39 +1088,64 @@ internal fun LauncherScreen(
               .offset { IntOffset(0, -animatedStackInsetPx.roundToInt()) },
         )
       }
+      }
+      }
 
-      if (sheetPage != 0) {
-        ModalBottomSheet(
-          onDismissRequest = { sheetPage = 0 },
-          sheetState = sheetState,
-          containerColor = Color.Transparent,
-          contentColor = P.ink,
-          tonalElevation = 0.dp,
-          scrimColor = P.scrim,
-          dragHandle = null,
-          shape = RoundedCornerShape(0.dp),
-          // The drawer handles its own bottom inset; zero window insets keep the sheet height
-          // stable through the whole show animation (no extra re-measure while sliding in).
-          contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        ) {
-          AppDrawerSheet(
-            d = d,
-            t = t,
-            apps = allApps,
-            iconStyleKey = iconStyleKey,
-            iconShapeKey = iconShapeKey,
-            darkMode = darkMode,
-            onLaunch = {
-              sheetPage = 0
-              launchApp(context, it)
-            },
-            onLongPress = {
-              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-              contextMenuApp = it
-            },
-            onClose = { sheetPage = 0 },
-          )
-        }
+      // Mask layer: dims the home screen (wallpaper + foreground) as the drawer opens.
+      Box(
+        modifier =
+          Modifier.fillMaxSize()
+            .graphicsLayer { alpha = (drawerProgress * 0.32f).coerceIn(0f, 1f) }
+            .background(Color.Black)
+      )
+
+      if (sheetPage == 1) {
+        // Tapping the exposed home area above the drawer closes it.
+        Box(
+          modifier =
+            Modifier.align(Alignment.TopCenter)
+              .fillMaxWidth()
+              .layout { measurable, constraints ->
+                // Read drawerProgress in the layout phase so dragging does not recompose the screen.
+                val exposed = (1f - 0.90f * drawerProgress).coerceIn(0.01f, 1f)
+                val height = (constraints.maxHeight * exposed).roundToInt().coerceAtLeast(1)
+                val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, height))
+                layout(constraints.maxWidth, height) { placeable.place(0, 0) }
+              }
+              .pointerInput(Unit) { detectTapGestures { settleDrawer(false) } }
+        )
+        AppDrawerSheet(
+          d = d,
+          t = t,
+          apps = allApps,
+          iconStyleKey = iconStyleKey,
+          iconShapeKey = iconShapeKey,
+          darkMode = glassDark,
+          backdrop = backdrop,
+          material = glassMaterial,
+          onLaunch = { app ->
+            drawerProgress = 0f
+            sheetPage = 0
+            launchApp(context, app)
+          },
+          onLongPress = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            contextMenuApp = it
+          },
+          onDragDelta = { dy ->
+            val drawerHeightPx = screenHpx.coerceAtLeast(1f) * 0.90f
+            drawerProgress = (drawerProgress - dy / drawerHeightPx).coerceIn(0f, 1f)
+          },
+          onDragEnd = { settleDrawer(open = drawerProgress > 0.65f) },
+          onDragCancel = { settleDrawer(open = drawerProgress > 0.65f) },
+          modifier =
+            Modifier.align(Alignment.BottomCenter)
+              .fillMaxWidth()
+              .fillMaxHeight(0.90f)
+              .graphicsLayer {
+                translationY = (1f - drawerProgress) * screenHpx * 0.90f
+              },
+        )
       }
 
       if (editorOpen) {
@@ -1110,6 +1267,11 @@ internal fun LauncherScreen(
             } else {
               prefs.edit().putBoolean("clock_center", false).apply()
             }
+          },
+          hideStatusBar = hideStatusBar,
+          onHideStatusBarChange = { value ->
+            hideStatusBar = value
+            prefs.edit().putBoolean("hide_status_bar", value).apply()
           },
         )
       }

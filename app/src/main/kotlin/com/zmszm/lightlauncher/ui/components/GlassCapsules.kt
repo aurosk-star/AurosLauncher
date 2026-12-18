@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.zmszm.lightlauncher.ui.components
 
 import androidx.compose.foundation.Image
@@ -21,7 +23,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +56,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.zmszm.lightlauncher.config.P
+import com.zmszm.lightlauncher.config.glassControlBg
+import com.zmszm.lightlauncher.config.glassInk
+import com.zmszm.lightlauncher.config.glassSubInk
 import com.zmszm.lightlauncher.data.MusicRepository
 import com.zmszm.lightlauncher.data.NowPlaying
 import com.zmszm.lightlauncher.data.WeatherInfo
@@ -213,7 +218,6 @@ internal fun GlassActionCluster(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var nowPlaying by remember { mutableStateOf(NowPlaying()) }
-  var shuffleOn by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) {
     while (true) {
       nowPlaying = withContext(Dispatchers.IO) { MusicRepository.snapshot(context) }
@@ -236,10 +240,7 @@ internal fun GlassActionCluster(
   }
   val onPrev: () -> Unit = { action({ MusicRepository.skipPrevious(context) }) }
   val onNext: () -> Unit = { action({ MusicRepository.skipNext(context) }) }
-  val onToggleShuffle: () -> Unit = {
-    shuffleOn = !shuffleOn
-    scope.launch { withContext(Dispatchers.IO) { MusicRepository.togglePlayMode(context) } }
-  }
+  val onOpenApp: () -> Unit = { MusicRepository.openCurrentApp(context) }
 
   // Show the card whenever the system has an active playback session (playing or paused);
   // hide it only when there is no active media session / playback has stopped.
@@ -252,7 +253,7 @@ internal fun GlassActionCluster(
     val screenWpx = with(density) { maxWidth.toPx() }
     val screenHpx = with(density) { maxHeight.toPx() }
     val unitPx = with(density) { d(1f).toPx() }
-    val topInsetPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
+    val topInsetPx = with(density) { WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding().toPx() }
     val bottomInsetPx =
       with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
     val cardWpx = with(density) { d(CARD_W).toPx() }
@@ -347,11 +348,10 @@ internal fun GlassActionCluster(
             t = t,
             darkMode = darkMode,
             nowPlaying = nowPlaying,
-            shuffleOn = shuffleOn,
+            onOpenApp = onOpenApp,
             onTogglePlay = onTogglePlay,
             onPrev = onPrev,
             onNext = onNext,
-            onToggleShuffle = onToggleShuffle,
           )
         }
       }
@@ -365,16 +365,15 @@ private fun MusicCardContent(
   t: (Float) -> TextUnit,
   darkMode: Boolean,
   nowPlaying: NowPlaying,
-  shuffleOn: Boolean,
+  onOpenApp: () -> Unit,
   onTogglePlay: () -> Unit,
   onPrev: () -> Unit,
   onNext: () -> Unit,
-  onToggleShuffle: () -> Unit,
 ) {
   val dark = darkMode
-  val fg = if (dark) Color.White else Color(0xFF15161A)
-  val quiet = if (dark) Color.White.copy(alpha = 0.68f) else Color(0xFF15161A).copy(alpha = 0.58f)
-  val playBtnBg = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFF15161A).copy(alpha = 0.10f)
+  val fg = glassInk(dark)
+  val quiet = glassSubInk(dark)
+  val playBtnBg = glassControlBg(dark)
   val secondary = if (nowPlaying.lyric.isNotBlank()) nowPlaying.lyric else nowPlaying.artist.ifBlank { "正在播放" }
   val fraction =
     if (nowPlaying.durationMs > 0L) {
@@ -387,6 +386,7 @@ private fun MusicCardContent(
       Modifier.fillMaxSize()
         .padding(start = d(14f), end = d(14f), top = d(12f), bottom = d(12f))
   ) {
+    Column(modifier = Modifier.fillMaxWidth().weight(1f).glassClick { onOpenApp() }) {
     // Top row: artwork + title/artist (no heart button)
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
       Box(
@@ -453,8 +453,8 @@ private fun MusicCardContent(
             .background(fg.copy(alpha = 0.95f))
       )
     }
-    Spacer(Modifier.weight(1f))
-    // Bottom row: ⏪ ⏩  time  shuffle  (pause)
+    }
+    // Bottom row: ⏪ ⏩  time  (pause)
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = d(2f)),
       verticalAlignment = Alignment.CenterVertically,
@@ -482,13 +482,6 @@ private fun MusicCardContent(
         maxLines = 1,
       )
       Spacer(Modifier.weight(1f))
-      Box(
-        modifier = Modifier.size(d(34f)).clip(CircleShape).glassClick { onToggleShuffle() },
-        contentAlignment = Alignment.Center,
-      ) {
-        SvgIcon(PATH_SHUFFLE, fg.copy(alpha = if (shuffleOn) 0.98f else 0.78f), Modifier.size(d(17f)))
-      }
-      Spacer(Modifier.width(d(8f)))
       Box(
         modifier =
           Modifier.size(d(40f))

@@ -151,3 +151,17 @@ internal fun openWeatherApp(context: Context) {
     context.toast("没有可用的天气应用")
   }
 }
+
+internal fun expandNotificationPanel(context: Context) {
+  try {
+    val service = context.getSystemService("statusbar") ?: return
+    val method =
+      service.javaClass.methods.firstOrNull {
+        it.name == "expandNotificationsPanel" && it.parameterTypes.isEmpty()
+      }
+        ?: Class.forName("android.app.StatusBarManager")
+          .getMethod("expandNotificationsPanel")
+    method.isAccessible = true
+    method.invoke(service)
+  } catch (_: Exception) {}
+}

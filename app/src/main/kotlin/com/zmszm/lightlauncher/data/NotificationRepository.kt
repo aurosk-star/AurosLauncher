@@ -65,7 +65,12 @@ internal object NotificationRepository {
 
   private data class AppMeta(val label: String, val icon: ImageBitmap?)
 
-  private data class HistoryEntry(val summary: String, val key: String, val whenMs: Long)
+  private data class HistoryEntry(
+    val summary: String,
+    val key: String,
+    val whenMs: Long,
+    val packageName: String,
+  )
 
   private const val MAX_GROUPS = 8
   private const val ICON_CACHE_LIMIT = 8
@@ -165,9 +170,14 @@ internal object NotificationRepository {
   fun onNotificationRemoved(sbn: StatusBarNotification) {
     runOnMain {
       val removed = rawByKey.remove(sbn.key)
-      historyByKey.remove(sbn.key)
       rankingByKey.remove(sbn.key)
-      if (removed != null) rebuild()
+      if (removed != null) {
+        // External removal (system shade / app): drop all history for that notification key.
+        // Self-cancelled single entries already removed their raw above and keep the remaining
+        // history rows so they can still be dismissed one by one on the home screen.
+        historyByKey.remove(sbn.key)
+        rebuild()
+      }
     }
   }
 
@@ -183,18 +193,29 @@ internal object NotificationRepository {
     }
   }
 
-  fun clearGroup(group: NotificationGroup) {
+  fun dismissEntry(group: NotificationGroup, entry: NotificationRecent) {
     runOnMain {
-      val service = listenerService
-      group.keys.forEach { key ->
-        try {
-          service?.cancelNotification(key)
-        } catch (_: Exception) {}
-        rawByKey.remove(key)
-        historyByKey.remove(key)
-        rankingByKey.remove(key)
+      val key = entry.key
+      val history = historyByKey[key]
+      var removedHistory = false
+      if (history != null) {
+        val index = history.indexOfFirst { it.whenMs == entry.whenMs }
+        if (index >= 0) {
+          history.removeAt(index)
+          removedHistory = true
+        }
+        if (history.isEmpty()) historyByKey.remove(key)
       }
-      rebuild()
+      val raw = rawByKey[key]
+      val shouldCancel = raw != null && entry.whenMs >= raw.postTimeMs
+      if (shouldCancel) {
+        rawByKey.remove(key)
+        rankingByKey.remove(key)
+        try {
+          listenerService?.cancelNotification(key)
+        } catch (_: Exception) {}
+      }
+      if (removedHistory || shouldCancel) rebuild()
     }
   }
 
@@ -282,14 +303,14 @@ internal object NotificationRepository {
     val previous = rawByKey[sbn.key]
     val history = historyByKey.getOrPut(sbn.key) { ArrayList() }
     if (previous == null) {
-      history.add(HistoryEntry(summary, sbn.key, postTime))
+      history.add(HistoryEntry(summary, sbn.key, postTime, sbn.packageName))
     } else if (previous.summary != summary || previous.postTimeMs != postTime) {
-      history.add(HistoryEntry(summary, sbn.key, postTime))
+      history.add(HistoryEntry(summary, sbn.key, postTime, sbn.packageName))
     }
     while (history.size > RECENT_LIMIT) history.removeAt(0)
     if (previous == null && history.isEmpty()) {
       // Defensive fallback; normally the branch above already added an entry.
-      history.add(HistoryEntry(summary, sbn.key, postTime))
+      history.add(HistoryEntry(summary, sbn.key, postTime, sbn.packageName))
     }
     val raw =
       RawNotification(
@@ -386,20 +407,34 @@ internal object NotificationRepository {
       if (!shouldInclude(raw)) return@forEach
       grouped.getOrPut(raw.packageName) { ArrayList() }.add(raw)
     }
+    // History entries whose system notification was already cancelled one-by-one stay visible
+    // until the user swipes them away as well.
+    val retainedByPkg = LinkedHashMap<String, MutableSet<String>>()
+    historyByKey.forEach { (key, entries) ->
+      if (rawByKey.containsKey(key)) return@forEach
+      entries.forEach { entry ->
+        retainedByPkg.getOrPut(entry.packageName) { LinkedHashSet() }.add(key)
+      }
+    }
+    val packages = LinkedHashSet<String>().apply {
+      addAll(grouped.keys)
+      addAll(retainedByPkg.keys)
+    }
     val built =
-      grouped.entries
-        .mapNotNull { (pkg, list) ->
+      packages
+        .mapNotNull { pkg ->
+          val list = grouped[pkg].orEmpty()
           // Group summaries are normally redundant with their child notifications, but some apps
           // (e.g. WeChat on ColorOS) only surface the summary, so keep it as a fallback.
           val children = list.filter { !it.isGroupSummary }
           val visibleList = if (children.isNotEmpty()) children else list
           val sorted = visibleList.sortedByDescending { it.postTimeMs }
-          val latest = sorted.firstOrNull() ?: return@mapNotNull null
-          val meta = metaFor(pkg)
-          val fallbackSummary = if (privacyMode) "新通知" else latest.summary.ifBlank { "新通知" }
-          val recent =
-            sorted
-              .flatMap { raw -> historyByKey[raw.key].orEmpty() }
+          val visibleKeys = LinkedHashSet<String>()
+          sorted.forEach { visibleKeys.add(it.key) }
+          retainedByPkg[pkg]?.let { visibleKeys.addAll(it) }
+          val entries =
+            visibleKeys
+              .flatMap { key -> historyByKey[key].orEmpty() }
               .sortedByDescending { it.whenMs }
               .take(RECENT_LIMIT)
               .map { entry ->
@@ -409,16 +444,28 @@ internal object NotificationRepository {
                   whenMs = entry.whenMs,
                 )
               }
-              .ifEmpty { listOf(NotificationRecent(fallbackSummary, latest.key, latest.postTimeMs)) }
+          val latest = sorted.firstOrNull()
+          val recent =
+            entries.ifEmpty {
+              if (latest != null) {
+                val summary = if (privacyMode) "新通知" else latest.summary.ifBlank { "新通知" }
+                listOf(NotificationRecent(summary, latest.key, latest.postTimeMs))
+              } else {
+                emptyList()
+              }
+            }
+          if (recent.isEmpty()) return@mapNotNull null
+          val meta = metaFor(pkg)
+          val top = recent.first()
           NotificationGroup(
             packageName = pkg,
             appLabel = meta.label,
             appIcon = meta.icon,
-            latestSummary = fallbackSummary,
+            latestSummary = top.summary,
             count = maxOf(sorted.size, recent.size),
             keys = sorted.map { it.key },
-            latestKey = latest.key,
-            latestWhenMs = latest.postTimeMs,
+            latestKey = top.key,
+            latestWhenMs = top.whenMs,
             recent = recent,
           )
         }

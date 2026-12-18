@@ -61,37 +61,6 @@ internal fun WallpaperBackdrop(
   }
 }
 
-/**
- * Readability veil + top scrim for the native wallpaper. Drawn as a sibling above the backdrop source
- * and below the clock/capsules, so it keeps text legible without polluting glass sampling.
- */
-@Composable
-internal fun ReadabilityVeil(visible: Boolean, wallpaperDark: Boolean) {
-  if (!visible) return
-  Canvas(modifier = Modifier.fillMaxSize()) {
-    // Subtle global veil so text and glass stay legible on any wallpaper.
-    drawRect(if (wallpaperDark) Color(0x33000000) else Color(0x14FFFFFF))
-    // Stronger top gradient behind the date/time block.
-    val topScrim =
-      if (wallpaperDark) {
-        Brush.verticalGradient(
-          0f to Color(0x8C000000),
-          1f to Color(0x00000000),
-          startY = 0f,
-          endY = size.height * 0.42f,
-        )
-      } else {
-        Brush.verticalGradient(
-          0f to Color(0x80FFFFFF),
-          1f to Color(0x00FFFFFF),
-          startY = 0f,
-          endY = size.height * 0.42f,
-        )
-      }
-    drawRect(brush = topScrim, size = size)
-  }
-}
-
 internal fun DrawScope.drawAmbientWallpaper(
   dark: Boolean,
   themeKey: String,

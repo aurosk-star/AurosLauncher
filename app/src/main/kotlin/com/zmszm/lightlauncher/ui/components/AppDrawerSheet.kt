@@ -1,17 +1,31 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.zmszm.lightlauncher.ui.components
 
+import android.icu.text.Transliterator
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
@@ -55,13 +71,42 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
+import com.kyant.backdrop.Backdrop
 import com.zmszm.lightlauncher.config.ICON_SHAPE_ROUNDED
 import com.zmszm.lightlauncher.config.P
+import com.zmszm.lightlauncher.config.glassControlBg
+import com.zmszm.lightlauncher.config.glassControlBorder
+import com.zmszm.lightlauncher.config.glassInk
+import com.zmszm.lightlauncher.config.glassSubInk
 import com.zmszm.lightlauncher.model.AppEntry
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlinx.coroutines.launch
+
+private val elastrator: Transliterator? by lazy {
+  try {
+    Transliterator.getInstance("Han-Latin; Latin-ASCII")
+  } catch (_: Exception) {
+    null
+  }
+}
+
+private fun letterOf(label: String): Char {
+  val first = label.trim().firstOrNull() ?: return '#'
+  if (first in 'A'..'Z' || first in 'a'..'z') return first.uppercaseChar()
+  val latin = try {
+    elastrator?.transliterate(first.toString()).orEmpty()
+  } catch (_: Exception) {
+    ""
+  }
+  return latin.firstOrNull { it in 'a'..'z' || it in 'A'..'Z' }?.uppercaseChar() ?: '#'
+}
 
 @Composable
 internal fun AppDrawerSheet(
@@ -71,9 +116,14 @@ internal fun AppDrawerSheet(
   iconStyleKey: String,
   iconShapeKey: String,
   darkMode: Boolean,
+  backdrop: Backdrop,
+  material: GlassParams?,
   onLaunch: (AppEntry) -> Unit,
   onLongPress: (AppEntry) -> Unit,
-  onClose: () -> Unit,
+  onDragDelta: (Float) -> Unit,
+  onDragEnd: () -> Unit,
+  onDragCancel: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   var query by remember { mutableStateOf("") }
   val filteredApps =
@@ -87,63 +137,149 @@ internal fun AppDrawerSheet(
         }
       }
     }
+  val density = LocalDensity.current
+  val sortedApps =
+    remember(filteredApps) {
+      filteredApps
+        .map { letterOf(it.label) to it }
+        .sortedWith(compareBy({ it.first }, { it.second.label.lowercase() }))
+        .map { it.second }
+    }
+  val sections =
+    remember(sortedApps) {
+      val map = LinkedHashMap<Char, Int>()
+      sortedApps.forEachIndexed { index, app ->
+        val letter = letterOf(app.label)
+        if (!map.containsKey(letter)) map[letter] = index
+      }
+      map
+    }
+  val indexLetters =
+    remember(sections) {
+      buildList {
+        addAll('A'..'Z')
+        if (sections.containsKey('#')) add('#')
+      }
+    }
+  val scrollState = rememberScrollState()
+  val scope = rememberCoroutineScope()
+  var activeLetterIndex by remember { mutableIntStateOf(-1) }
+  LaunchedEffect(sortedApps) {
+    scrollState.scrollTo(0)
+    activeLetterIndex = -1
+  }
+  fun scrollToLetter(index: Int) {
+    val letter = indexLetters.getOrNull(index) ?: return
+    val appIndex = sections[letter] ?: return
+    val row = appIndex / 4
+    val topPad = with(density) { d(10f).toPx() }
+    val rowStep = with(density) { (d(82f) + d(6f)).toPx() }
+    val target = (topPad + row * rowStep).toInt()
+    scope.launch { scrollState.scrollTo(target.coerceIn(0, scrollState.maxValue)) }
+  }
   val focusManager = LocalFocusManager.current
-  FloatingSheetCard(
-    d = d,
-    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.84f),
-  ) {
-    Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
-      Text(text = "全部应用", fontSize = t(22f), fontWeight = FontWeight.Bold, color = P.ink)
-      Spacer(Modifier.height(d(10f)))
-      Row(
+  val shape = remember(d) { RoundedCornerShape(topStart = d(34f), topEnd = d(34f)) }
+  val glassModifier =
+    Modifier.fillMaxSize()
+      .then(
+        glassSurface(
+          backdrop = backdrop,
+          material = material,
+          darkMode = darkMode,
+          shape = shape,
+          d = d,
+          shadowRadius = 24f,
+          shadowOffsetY = 6f,
+        )
+      )
+  Box(modifier = modifier.fillMaxSize().then(glassModifier)) {
+    Column(
+      modifier =
+        Modifier.fillMaxSize()
+          .navigationBarsPadding()
+          .padding(horizontal = d(20f))
+          .padding(top = d(10f), bottom = d(14f))
+    ) {
+      // Drag handle + search bar area: drag down follows the finger to close the drawer.
+      Column(
         modifier =
-          Modifier.fillMaxWidth()
-            .height(d(44f))
-            .clip(RoundedCornerShape(50))
-            .background(P.ink.copy(alpha = 0.06f))
-            .padding(horizontal = d(14f)),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        SvgIcon(PATH_SEARCH, P.subInk, Modifier.size(d(17f)), stroke = 2f)
-        Spacer(Modifier.width(d(8f)))
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-          if (query.isEmpty()) {
-            Text(
-              text = "搜索应用",
-              fontSize = t(14f),
-              fontWeight = FontWeight.Medium,
-              color = P.subInk.copy(alpha = 0.75f),
-              maxLines = 1,
+          Modifier.fillMaxWidth().pointerInput(Unit) {
+            detectVerticalDragGestures(
+              onVerticalDrag = { _, dragAmount -> onDragDelta(dragAmount) },
+              onDragEnd = { onDragEnd() },
+              onDragCancel = { onDragCancel() },
             )
           }
-          BasicTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            textStyle = TextStyle(color = P.ink, fontSize = t(14f), fontWeight = FontWeight.Medium),
-            cursorBrush = SolidColor(P.ink),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-          )
-        }
-        if (query.isNotEmpty()) {
+      ) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
           Box(
             modifier =
-              Modifier.size(d(26f))
+              Modifier.width(d(42f))
+                .height(d(4f))
                 .clip(RoundedCornerShape(50))
-                .clickable(
-                  interactionSource = remember { MutableInteractionSource() },
-                  indication = null,
-                ) { query = "" },
-            contentAlignment = Alignment.Center,
-          ) {
-            SvgIcon(PATH_CLOSE, P.subInk, Modifier.size(d(15f)), stroke = 2.2f)
+                .background(glassInk(darkMode).copy(alpha = 0.32f))
+          )
+        }
+        Spacer(Modifier.height(d(14f)))
+        val searchShape = remember(d) { RoundedCornerShape(50) }
+        val isGlass = material != null
+        val searchBg =
+          when {
+            isGlass -> glassControlBg(darkMode)
+            darkMode -> Color(0xFF2B2D33)
+            else -> Color(0xFFE7E8EE)
+          }
+        val searchBase =
+          Modifier.fillMaxWidth().height(d(46f)).clip(searchShape).background(searchBg)
+        Row(
+          modifier =
+            (if (isGlass) searchBase.border(1.dp, glassControlBorder(darkMode), searchShape) else searchBase)
+              .padding(horizontal = d(16f)),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          SvgIcon(PATH_SEARCH, glassInk(darkMode).copy(alpha = 0.72f), Modifier.size(d(18f)), stroke = 2.2f)
+          Spacer(Modifier.width(d(10f)))
+          Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+              Text(
+                text = "搜索应用",
+                fontSize = t(14f),
+                fontWeight = FontWeight.Medium,
+                color = glassInk(darkMode).copy(alpha = 0.58f),
+                maxLines = 1,
+              )
+            }
+            BasicTextField(
+              value = query,
+              onValueChange = { query = it },
+              modifier = Modifier.fillMaxWidth(),
+              singleLine = true,
+              textStyle =
+                TextStyle(color = glassInk(darkMode), fontSize = t(14f), fontWeight = FontWeight.Medium),
+              cursorBrush = SolidColor(glassInk(darkMode)),
+              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+              keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            )
+          }
+          if (query.isNotEmpty()) {
+            Box(
+              modifier =
+                Modifier.size(d(28f))
+                  .clip(RoundedCornerShape(50))
+                  .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                  ) { query = "" },
+              contentAlignment = Alignment.Center,
+            ) {
+              SvgIcon(PATH_CLOSE, glassSubInk(darkMode), Modifier.size(d(15f)), stroke = 2.2f)
+            }
           }
         }
       }
-      Spacer(Modifier.height(d(4f)))
-      if (filteredApps.isEmpty()) {
+      Spacer(Modifier.height(d(8f)))
+      val activeLetter = activeLetterIndex.takeIf { it >= 0 }?.let { indexLetters.getOrNull(it) }
+      if (sortedApps.isEmpty()) {
         Box(
           modifier = Modifier.fillMaxWidth().weight(1f),
           contentAlignment = Alignment.Center,
@@ -152,20 +288,157 @@ internal fun AppDrawerSheet(
             text = "未找到应用",
             fontSize = t(14f),
             fontWeight = FontWeight.Medium,
-            color = P.subInk,
+            color = glassSubInk(darkMode),
           )
         }
+      } else if (activeLetter != null) {
+        val matchedApps =
+          remember(sortedApps, activeLetter) {
+            sortedApps.filter { letterOf(it.label) == activeLetter }
+          }
+        val letterScrollState = rememberScrollState()
+        Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
+          Text(
+            text = activeLetter.toString(),
+            fontSize = t(28f),
+            fontWeight = FontWeight.Bold,
+            color = glassInk(darkMode).copy(alpha = 0.88f),
+            modifier = Modifier.fillMaxWidth().padding(top = d(10f), bottom = d(6f)),
+            textAlign = TextAlign.Center,
+          )
+          if (matchedApps.isNotEmpty()) {
+            AppGridCanvas(
+              d = d,
+              t = t,
+              apps = matchedApps,
+              iconStyleKey = iconStyleKey,
+              iconShapeKey = iconShapeKey,
+              darkMode = darkMode,
+              scrollState = letterScrollState,
+              onLaunch = onLaunch,
+              onLongPress = onLongPress,
+              modifier = Modifier.fillMaxWidth().weight(1f).padding(end = d(18f)),
+            )
+          }
+        }
       } else {
-        AppGridCanvas(
-          d = d,
-          t = t,
-          apps = filteredApps,
-          iconStyleKey = iconStyleKey,
-          iconShapeKey = iconShapeKey,
-          darkMode = darkMode,
-          onLaunch = onLaunch,
-          onLongPress = onLongPress,
-          modifier = Modifier.fillMaxWidth().weight(1f),
+        Box(
+          modifier = Modifier.fillMaxWidth().weight(1f).padding(end = d(18f)),
+        ) {
+          AppGridCanvas(
+            d = d,
+            t = t,
+            apps = sortedApps,
+            iconStyleKey = iconStyleKey,
+            iconShapeKey = iconShapeKey,
+            darkMode = darkMode,
+            scrollState = scrollState,
+            onLaunch = onLaunch,
+            onLongPress = onLongPress,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+      }
+    }
+    if (sortedApps.isNotEmpty()) {
+      AlphabetIndex(
+        letters = indexLetters,
+        activeIndex = activeLetterIndex,
+        darkMode = darkMode,
+        d = d,
+        t = t,
+        onActiveChange = { index ->
+          activeLetterIndex = index
+          if (index >= 0) scrollToLetter(index)
+        },
+        modifier =
+          Modifier.align(Alignment.CenterEnd)
+            .padding(end = d(10f))
+            .width(d(28f))
+            .height(d(430f)),
+      )
+    }
+  }
+}
+
+@Composable
+private fun AlphabetIndex(
+  letters: List<Char>,
+  activeIndex: Int,
+  darkMode: Boolean,
+  d: (Float) -> Dp,
+  t: (Float) -> TextUnit,
+  onActiveChange: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val infinite = rememberInfiniteTransition(label = "alphabetWave")
+  val phase by
+    infinite.animateFloat(
+      initialValue = 0f,
+      targetValue = (2 * PI).toFloat(),
+      animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+      label = "alphabetWavePhase",
+    )
+  val textMeasurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val activeColor = glassInk(darkMode)
+  val waveAmp = with(density) { d(6f).toPx() }
+  Box(
+    modifier =
+      modifier.pointerInput(letters) {
+        awaitEachGesture {
+          val down = awaitFirstDown()
+          fun update(y: Float) {
+            val h = size.height.toFloat().coerceAtLeast(1f)
+            val idx = ((y / h) * letters.size).toInt().coerceIn(0, letters.lastIndex)
+            onActiveChange(idx)
+          }
+          update(down.position.y)
+          var pressed = true
+          while (pressed) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+            if (change == null) {
+              pressed = false
+            } else {
+              update(change.position.y)
+              change.consume()
+              if (!change.pressed) pressed = false
+            }
+          }
+          onActiveChange(-1)
+        }
+      }
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val spacing = size.height / letters.size
+      letters.forEachIndexed { i, letter ->
+        val isActive = i == activeIndex
+        val dist = if (activeIndex >= 0) abs(i - activeIndex) else 99
+        val wave = if (activeIndex >= 0) (1f - dist / 4f).coerceIn(0f, 1f) else 0f
+        val waveX = if (wave > 0f) sin(phase + i * 0.75f) * waveAmp * wave else 0f
+        val alpha =
+          when {
+            isActive -> 1f
+            activeIndex < 0 -> 0.55f
+            dist <= 3 -> 0.85f
+            else -> 0.35f
+          }
+        val layout =
+          textMeasurer.measure(
+            letter.toString(),
+            style =
+              TextStyle(
+                color = activeColor.copy(alpha = alpha),
+                fontSize = if (isActive) t(12.5f) else t(10f),
+                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+              ),
+          )
+        val cx = size.width / 2f + waveX
+        val cy = spacing * (i + 0.5f)
+        drawText(
+          textLayoutResult = layout,
+          topLeft = Offset(cx - layout.size.width / 2f, cy - layout.size.height / 2f),
         )
       }
     }
@@ -185,13 +458,12 @@ private fun AppGridCanvas(
   iconStyleKey: String,
   iconShapeKey: String,
   darkMode: Boolean,
+  scrollState: ScrollState,
   onLaunch: (AppEntry) -> Unit,
   onLongPress: (AppEntry) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
-  val scrollState = rememberScrollState()
-  LaunchedEffect(apps) { scrollState.scrollTo(0) }
   val rows = (apps.size + 3) / 4
 
   val padTop = d(10f)
@@ -204,8 +476,8 @@ private fun AppGridCanvas(
 
   val labelSize = t(11f)
   val palette = P
-  val ink = palette.ink
-  val actionBg = palette.actionBg
+  val ink = glassInk(darkMode)
+  val actionBg = ink.copy(alpha = 0.10f)
   val textMeasurer = rememberTextMeasurer()
   val labelLayouts =
     remember(apps, cellWidth, labelSize, ink, density) {

@@ -53,6 +53,8 @@ internal fun SettingsSheet(
   notificationSettings: NotificationSettings = NotificationSettings(),
   clockCentered: Boolean = false,
   onClockCenteredChange: (Boolean) -> Unit = {},
+  hideStatusBar: Boolean = false,
+  onHideStatusBarChange: (Boolean) -> Unit = {},
 ) {
   SheetPageScaffold(d = d) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -105,6 +107,15 @@ internal fun SettingsSheet(
       subtitle = "将日期、时间与天气水平居中显示在桌面顶部",
       checked = clockCentered,
       onToggle = { onClockCenteredChange(!clockCentered) },
+    )
+    Spacer(Modifier.height(d(8f)))
+    ToggleRow(
+      d = d,
+      t = t,
+      title = "隐藏状态栏",
+      subtitle = "隐藏主屏顶部状态栏，抽屉与设置页仍保持显示",
+      checked = hideStatusBar,
+      onToggle = { onHideStatusBarChange(!hideStatusBar) },
     )
 
     // ---------------- 首屏导航 ----------------

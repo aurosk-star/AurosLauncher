@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import com.kyant.backdrop.Backdrop
+import com.zmszm.lightlauncher.config.glassInk
 import com.zmszm.lightlauncher.data.NotificationGroup
 import com.zmszm.lightlauncher.data.NotificationRecent
 import kotlin.math.abs
@@ -84,16 +84,18 @@ internal fun NotificationStack(
   backdrop: Backdrop,
   material: GlassParams?,
   darkMode: Boolean,
+  wallpaperDark: Boolean = darkMode,
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
   onExpandChange: (Boolean) -> Unit,
   onOpen: (NotificationGroup) -> Unit,
-  onClearGroup: (NotificationGroup) -> Unit,
+  onClearEntry: (NotificationGroup, NotificationRecent) -> Unit,
   onClearAll: () -> Unit,
   onBoundsChange: (androidx.compose.ui.geometry.Rect?) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val fg = if (darkMode) Color.White else Color(0xFF15161A)
+  val fg = glassInk(darkMode)
+  val headerFg = glassInk(wallpaperDark)
   val density = LocalDensity.current
   LaunchedEffect(groups.isEmpty()) {
     if (groups.isEmpty()) onBoundsChange(null)
@@ -144,7 +146,7 @@ internal fun NotificationStack(
               text = "通知",
               fontSize = t(12f),
               fontWeight = FontWeight.SemiBold,
-              color = fg.copy(alpha = 0.78f),
+              color = headerFg.copy(alpha = 0.9f),
               maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
@@ -152,7 +154,7 @@ internal fun NotificationStack(
               text = "全部清除",
               fontSize = t(12f),
               fontWeight = FontWeight.Medium,
-              color = fg.copy(alpha = 0.78f),
+              color = headerFg.copy(alpha = 0.9f),
               maxLines = 1,
               modifier =
                 Modifier
@@ -197,7 +199,7 @@ internal fun NotificationStack(
                   d = d,
                   t = t,
                   onClick = { onOpen(rowGroup) },
-                  onSwipeUp = { onClearGroup(pinnedGroup) },
+                  onSwipeUp = { onClearEntry(pinnedGroup, pinnedEntry) },
                 )
               }
               items(
@@ -214,7 +216,7 @@ internal fun NotificationStack(
                   d = d,
                   t = t,
                   onClick = { onOpen(rowGroup) },
-                  onSwipeUp = { onClearGroup(group) },
+                  onSwipeUp = { onClearEntry(group, entry) },
                 )
               }
             }
@@ -232,7 +234,7 @@ internal fun NotificationStack(
                     d = d,
                     t = t,
                     onClick = { onOpen(rowGroup) },
-                    onSwipeUp = { onClearGroup(group) },
+                    onSwipeUp = { onClearEntry(group, entry) },
                   )
                 }
               }
@@ -286,7 +288,7 @@ internal fun NotificationStack(
                 darkMode = darkMode,
                 d = d,
                 t = t,
-                onSwipeUp = { onClearGroup(group) },
+                onSwipeUp = { onClearEntry(group, entry) },
                 onExpand = { onExpandChange(true) },
                 modifier = Modifier.align(Alignment.TopCenter),
               )
@@ -446,7 +448,7 @@ private fun NotificationCapsuleVisual(
   t: (Float) -> TextUnit,
   modifier: Modifier = Modifier,
 ) {
-  val fg = if (darkMode) Color.White else Color(0xFF15161A)
+  val fg = glassInk(darkMode)
   Row(
     modifier = modifier.padding(start = d(11f), end = d(15f)),
     verticalAlignment = Alignment.CenterVertically,

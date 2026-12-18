@@ -11,14 +11,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,26 +31,25 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
-import com.kyant.backdrop.Backdrop
 import com.zmszm.lightlauncher.model.AppEntry
 
 internal data class DockSlot(val app: AppEntry, val iconKey: String)
 
+private val DockBrandPink = Color(0xFFF2388A)
+private val DockInkOnLight = Color(0xFF17181C)
+private val DockInkOnDark = Color(0xFFF6F1F6)
+
 /**
- * First-screen glass dock matching the approved design:
- * a 58dp glass capsule holding up to 4 user apps (built-in Lucide line icons + 9sp labels),
- * plus a detached 58dp glass AI circle on the right that opens the user's chosen AI app.
+ * Minimal monochrome dock: no capsule/container, five 24dp line icons (4 apps + AI star)
+ * evenly spaced across the bottom with a 48dp touch target each. Icons adapt to the wallpaper
+ * (dark ink on light wallpaper, light ink on dark wallpaper); the AI star stays brand pink.
  */
 @Composable
 internal fun HomeDock(
   slots: List<DockSlot>,
-  backdrop: Backdrop,
-  material: GlassParams?,
-  darkMode: Boolean,
+  lightOnDark: Boolean,
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
   onLaunch: (AppEntry) -> Unit,
@@ -64,65 +60,59 @@ internal fun HomeDock(
   showNotificationBadges: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
-  val fg = if (darkMode) Color.White.copy(alpha = 0.94f) else Color(0xFF162033)
-  val pillShape = remember(d) { RoundedCornerShape(d(29f)) }
-
+  val iconColor = if (lightOnDark) DockInkOnDark else DockInkOnLight
   Row(
-    modifier = modifier,
+    modifier = modifier.height(d(58f)),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(d(8f)),
+    horizontalArrangement = Arrangement.SpaceEvenly,
   ) {
-    Row(
-      modifier =
-        Modifier.weight(1f)
-          .height(d(58f))
-          .then(glassSurface(backdrop, material, darkMode, pillShape, d))
-          .padding(horizontal = d(5f)),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-      val visible = slots.take(4)
-      if (visible.isEmpty()) {
-        Text(
-          text = "在设置中选择导航应用",
-          fontSize = t(9f),
-          fontWeight = FontWeight.Medium,
-          color = fg.copy(alpha = 0.55f),
-          maxLines = 1,
+    val visible = slots.take(4)
+    if (visible.isEmpty()) {
+      Text(
+        text = "在设置中选择导航应用",
+        fontSize = t(11f),
+        fontWeight = FontWeight.Medium,
+        color = iconColor.copy(alpha = 0.62f),
+        maxLines = 1,
+        modifier = Modifier.padding(horizontal = d(8f)),
+      )
+    } else {
+      visible.forEach { slot ->
+        DockItem(
+          slot = slot,
+          iconColor = iconColor,
+          d = d,
+          t = t,
+          badgeCount = if (showNotificationBadges) notificationCounts[slot.app.packageName] ?: 0 else 0,
+          onClick = { onLaunch(slot.app) },
+          onLongClick = { onLongClick(slot.app) },
         )
-      } else {
-        visible.forEach { slot ->
-          DockItem(
-            slot = slot,
-            darkMode = darkMode,
-            fg = fg,
-            d = d,
-            t = t,
-            badgeCount = if (showNotificationBadges) notificationCounts[slot.app.packageName] ?: 0 else 0,
-            onClick = { onLaunch(slot.app) },
-            onLongClick = { onLongClick(slot.app) },
-          )
-        }
       }
     }
 
-    // Fixed AI entry on the far right (same height as the capsule).
     val aiInteraction = remember { MutableInteractionSource() }
     val aiPressed by aiInteraction.collectIsPressedAsState()
     val aiScale by
       animateFloatAsState(
-        targetValue = if (aiPressed) 0.94f else 1f,
+        targetValue = if (aiPressed) 0.92f else 1f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
         label = "dockAiScale",
       )
+    val aiHighlight by
+      animateFloatAsState(
+        targetValue = if (aiPressed) 0.12f else 0f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+        label = "dockAiHighlight",
+      )
     Box(
       modifier =
-        Modifier.size(d(58f))
+        Modifier.size(d(48f))
           .graphicsLayer {
             scaleX = aiScale
             scaleY = aiScale
           }
-          .then(glassSurface(backdrop, material, darkMode, CircleShape, d))
+          .clip(CircleShape)
+          .background(iconColor.copy(alpha = aiHighlight))
           .combinedClickable(
             interactionSource = aiInteraction,
             indication = null,
@@ -132,7 +122,12 @@ internal fun HomeDock(
           .semantics { contentDescription = "AI" },
       contentAlignment = Alignment.Center,
     ) {
-      LucideIcon(name = "sparkles", tint = fg, modifier = Modifier.size(d(20f)), stroke = 1.6f)
+      LucideIcon(
+        name = "sparkles",
+        tint = DockBrandPink,
+        modifier = Modifier.size(d(24f)),
+        stroke = 1.7f,
+      )
     }
   }
 }
@@ -140,8 +135,7 @@ internal fun HomeDock(
 @Composable
 private fun DockItem(
   slot: DockSlot,
-  darkMode: Boolean,
-  fg: Color,
+  iconColor: Color,
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
   badgeCount: Int,
@@ -152,56 +146,49 @@ private fun DockItem(
   val pressed by interaction.collectIsPressedAsState()
   val scale by
     animateFloatAsState(
-      targetValue = if (pressed) 0.94f else 1f,
+      targetValue = if (pressed) 0.92f else 1f,
       animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
       label = "dockItemScale",
     )
   val highlightAlpha by
     animateFloatAsState(
-      targetValue =
-        if (pressed) {
-          if (darkMode) 0.18f else 0.10f
-        } else {
-          0f
-        },
+      targetValue = if (pressed) 0.12f else 0f,
       animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
       label = "dockItemHighlight",
     )
-  val highlightColor = if (darkMode) Color.White else Color(0xFF162033)
-  val shape = remember(d) { RoundedCornerShape(d(22f)) }
+  val shape = remember(d) { RoundedCornerShape(d(24f)) }
 
-  Column(
+  Box(
     modifier =
-      Modifier.width(d(54f))
-        .height(d(48f))
+      Modifier.size(d(48f))
         .graphicsLayer {
           scaleX = scale
           scaleY = scale
         }
         .clip(shape)
-        .background(highlightColor.copy(alpha = highlightAlpha))
+        .background(iconColor.copy(alpha = highlightAlpha))
         .combinedClickable(
           interactionSource = interaction,
           indication = null,
           onClick = onClick,
           onLongClick = onLongClick,
-        ),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.Center,
+        )
+        .semantics { contentDescription = slot.app.label },
+    contentAlignment = Alignment.Center,
   ) {
-    Box(modifier = Modifier.size(d(20f)), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.size(d(24f)), contentAlignment = Alignment.Center) {
       LucideIcon(
         name = slot.iconKey,
-        tint = fg,
-        modifier = Modifier.size(d(20f)),
-        stroke = 1.75f,
+        tint = iconColor,
+        modifier = Modifier.size(d(24f)),
+        stroke = 1.7f,
       )
       if (badgeCount > 0) {
         Box(
           modifier =
             Modifier
               .align(Alignment.TopEnd)
-              .offset(x = d(6f), y = d(-5f))
+              .offset(x = d(7f), y = d(-5f))
               .height(d(13f))
               .widthIn(min = d(13f))
               .clip(RoundedCornerShape(50))
@@ -220,17 +207,5 @@ private fun DockItem(
         }
       }
     }
-    Spacer(Modifier.height(d(3f)))
-    Text(
-      text = slot.app.label,
-      fontSize = t(9f),
-      fontWeight = FontWeight.Medium,
-      color = fg,
-      lineHeight = t(11f),
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = d(1f)),
-    )
   }
 }

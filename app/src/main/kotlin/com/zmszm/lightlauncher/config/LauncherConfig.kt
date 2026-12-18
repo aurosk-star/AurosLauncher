@@ -74,6 +74,12 @@ internal val LocalPalette = staticCompositionLocalOf { LightPalette }
 internal val P: LauncherPalette
   @Composable @ReadOnlyComposable get() = LocalPalette.current
 
+// Unified foreground/control colors used by every glass surface (dock, capsules, drawer...).
+internal fun glassInk(darkMode: Boolean): Color = if (darkMode) Color.White else Color(0xFF15161A)
+internal fun glassSubInk(darkMode: Boolean): Color = glassInk(darkMode).copy(alpha = 0.62f)
+internal fun glassControlBg(darkMode: Boolean): Color = glassInk(darkMode).copy(alpha = 0.15f)
+internal fun glassControlBorder(darkMode: Boolean): Color = glassInk(darkMode).copy(alpha = 0.16f)
+
 internal data class GlassStyleItem(val key: String, val label: String, val subtitle: String)
 
 internal val GlassStyleItems =
