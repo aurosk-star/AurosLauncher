@@ -21,17 +21,68 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.zmszm.lightlauncher.config.P
+
+@Composable
+internal fun FullscreenDialog(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+  Dialog(
+    onDismissRequest = onDismissRequest,
+    properties =
+      DialogProperties(
+        usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false,
+      ),
+  ) {
+    val view = LocalView.current
+    val lightBars = P.sheet.luminance() > 0.5f
+    SideEffect {
+      val window = (view.parent as? DialogWindowProvider)?.window
+      if (window != null) {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, view).apply {
+          isAppearanceLightStatusBars = lightBars
+          isAppearanceLightNavigationBars = lightBars
+        }
+      }
+    }
+    content()
+  }
+}
+
+@Composable
+internal fun SheetOverlayScaffold(
+  d: (Float) -> Dp,
+  top: Float = 10f,
+  bottom: Float = 8f,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  Box(modifier = Modifier.fillMaxSize().background(P.sheet).statusBarsPadding().navigationBarsPadding()) {
+    Column(
+      modifier =
+        Modifier.fillMaxSize()
+          .padding(horizontal = d(20f))
+          .padding(top = d(top), bottom = d(bottom)),
+      content = content,
+    )
+  }
+}
 
 @Composable
 internal fun SheetPageScaffold(

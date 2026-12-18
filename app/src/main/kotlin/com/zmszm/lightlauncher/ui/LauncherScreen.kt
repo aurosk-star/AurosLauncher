@@ -135,7 +135,9 @@ import com.zmszm.lightlauncher.model.LoadedWallpaper
 import com.zmszm.lightlauncher.ui.components.AppDrawerSheet
 import com.zmszm.lightlauncher.ui.components.AppLongPressDialog
 import com.zmszm.lightlauncher.ui.components.CARD_W
+import com.zmszm.lightlauncher.ui.components.DockSettingsState
 import com.zmszm.lightlauncher.ui.components.DockSlot
+import com.zmszm.lightlauncher.ui.components.NotificationSettings
 import com.zmszm.lightlauncher.ui.components.GlassActionCluster
 import com.zmszm.lightlauncher.ui.components.GlassParams
 import com.zmszm.lightlauncher.ui.components.HomeDock
@@ -1059,40 +1061,46 @@ internal fun LauncherScreen(
           onDefaultClick = ::onDefaultClick,
           onSystemSettings = { openHomeSettings(context) },
           onClose = { settingsOpen = false },
-          apps = allApps,
-          dockPackages = dockPackages,
-          onDockPackagesChange = ::updateDockPackages,
-          dockIcons = dockIcons,
-          onDockIconChange = ::updateDockIcon,
-          aiPackage = aiPackage,
-          onAiPackageChange = ::updateAiPackage,
-          startAiPicker = aiPickerAutoOpen,
-          onAiPickerConsumed = { aiPickerAutoOpen = false },
-          notificationsEnabled = notificationsEnabled,
-          onNotificationsEnabledChange = { value ->
-            notificationsEnabled = value
-            prefs.edit().putBoolean("notif_home_enabled", value).apply()
-          },
-          dockBadgesEnabled = dockBadgesEnabled,
-          onDockBadgesEnabledChange = { value ->
-            dockBadgesEnabled = value
-            prefs.edit().putBoolean("notif_dock_badge", value).apply()
-          },
-          hideOngoingNotifications = hideOngoingNotifications,
-          onHideOngoingNotificationsChange = { value ->
-            hideOngoingNotifications = value
-            prefs.edit().putBoolean("notif_hide_ongoing", value).apply()
-          },
-          privacyNotifications = privacyNotifications,
-          onPrivacyNotificationsChange = { value ->
-            privacyNotifications = value
-            prefs.edit().putBoolean("notif_privacy", value).apply()
-          },
-          showSilentNotifications = showSilentNotifications,
-          onShowSilentNotificationsChange = { value ->
-            showSilentNotifications = value
-            prefs.edit().putBoolean("notif_show_silent", value).apply()
-          },
+          dockSettings =
+            DockSettingsState(
+              apps = allApps,
+              dockPackages = dockPackages,
+              onDockPackagesChange = ::updateDockPackages,
+              dockIcons = dockIcons,
+              onDockIconChange = ::updateDockIcon,
+              aiPackage = aiPackage,
+              onAiPackageChange = ::updateAiPackage,
+              startAiPicker = aiPickerAutoOpen,
+              onAiPickerConsumed = { aiPickerAutoOpen = false },
+            ),
+          notificationSettings =
+            NotificationSettings(
+              enabled = notificationsEnabled,
+              onEnabledChange = { value ->
+                notificationsEnabled = value
+                prefs.edit().putBoolean("notif_home_enabled", value).apply()
+              },
+              dockBadgesEnabled = dockBadgesEnabled,
+              onDockBadgesEnabledChange = { value ->
+                dockBadgesEnabled = value
+                prefs.edit().putBoolean("notif_dock_badge", value).apply()
+              },
+              hideOngoing = hideOngoingNotifications,
+              onHideOngoingChange = { value ->
+                hideOngoingNotifications = value
+                prefs.edit().putBoolean("notif_hide_ongoing", value).apply()
+              },
+              privacy = privacyNotifications,
+              onPrivacyChange = { value ->
+                privacyNotifications = value
+                prefs.edit().putBoolean("notif_privacy", value).apply()
+              },
+              showSilent = showSilentNotifications,
+              onShowSilentChange = { value ->
+                showSilentNotifications = value
+                prefs.edit().putBoolean("notif_show_silent", value).apply()
+              },
+            ),
           clockCentered = clockCentered,
           onClockCenteredChange = { value ->
             clockCentered = value

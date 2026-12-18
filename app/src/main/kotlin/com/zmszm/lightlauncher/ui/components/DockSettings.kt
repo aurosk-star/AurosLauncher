@@ -10,13 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -31,7 +28,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,10 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,10 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import com.zmszm.lightlauncher.config.P
 import com.zmszm.lightlauncher.model.AppEntry
 
@@ -64,16 +54,17 @@ import com.zmszm.lightlauncher.model.AppEntry
 internal fun DockConfigSection(
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
-  apps: List<AppEntry>,
-  dockPackages: List<String>,
-  onDockPackagesChange: (List<String>) -> Unit,
-  dockIcons: Map<String, String>,
-  onDockIconChange: (String, String) -> Unit,
-  aiPackage: String?,
-  onAiPackageChange: (String?) -> Unit,
-  startAiPicker: Boolean,
-  onAiPickerConsumed: () -> Unit,
+  state: DockSettingsState,
 ) {
+  val apps = state.apps
+  val dockPackages = state.dockPackages
+  val onDockPackagesChange = state.onDockPackagesChange
+  val dockIcons = state.dockIcons
+  val onDockIconChange = state.onDockIconChange
+  val aiPackage = state.aiPackage
+  val onAiPackageChange = state.onAiPackageChange
+  val startAiPicker = state.startAiPicker
+  val onAiPickerConsumed = state.onAiPickerConsumed
   val context = LocalContext.current
   var pickerSlot by remember { mutableStateOf<Int?>(null) }
   var aiPickerOpen by remember { mutableStateOf(false) }
@@ -289,35 +280,8 @@ private fun AppPickerDialog(
       if (q.isEmpty()) apps
       else apps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
     }
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties =
-      DialogProperties(
-        usePlatformDefaultWidth = false,
-        decorFitsSystemWindows = false,
-      ),
-  ) {
-    val view = LocalView.current
-    val lightBars = P.sheet.luminance() > 0.5f
-    SideEffect {
-      val window = (view.parent as? DialogWindowProvider)?.window
-      if (window != null) {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowCompat.getInsetsController(window, view).apply {
-          isAppearanceLightStatusBars = lightBars
-          isAppearanceLightNavigationBars = lightBars
-        }
-      }
-    }
-    Column(
-      modifier =
-        Modifier.fillMaxSize()
-          .background(P.sheet)
-          .statusBarsPadding()
-          .navigationBarsPadding()
-          .padding(horizontal = d(20f))
-          .padding(top = d(10f), bottom = d(8f))
-    ) {
+  FullscreenDialog(onDismissRequest = onDismiss) {
+    SheetOverlayScaffold(d = d) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
           text = if (choosingIcon) "选择图标" else title,
@@ -341,7 +305,7 @@ private fun AppPickerDialog(
           d = d,
           t = t,
         )
-        return@Column
+        return@SheetOverlayScaffold
       }
       Spacer(Modifier.height(d(12f)))
       PickerSearchField(

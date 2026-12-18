@@ -14,6 +14,31 @@ import androidx.compose.ui.unit.TextUnit
 import com.zmszm.lightlauncher.config.P
 import com.zmszm.lightlauncher.model.AppEntry
 
+internal data class DockSettingsState(
+  val apps: List<AppEntry> = emptyList(),
+  val dockPackages: List<String> = emptyList(),
+  val onDockPackagesChange: (List<String>) -> Unit = {},
+  val dockIcons: Map<String, String> = emptyMap(),
+  val onDockIconChange: (String, String) -> Unit = { _, _ -> },
+  val aiPackage: String? = null,
+  val onAiPackageChange: (String?) -> Unit = {},
+  val startAiPicker: Boolean = false,
+  val onAiPickerConsumed: () -> Unit = {},
+)
+
+internal data class NotificationSettings(
+  val enabled: Boolean = true,
+  val onEnabledChange: (Boolean) -> Unit = {},
+  val dockBadgesEnabled: Boolean = true,
+  val onDockBadgesEnabledChange: (Boolean) -> Unit = {},
+  val hideOngoing: Boolean = true,
+  val onHideOngoingChange: (Boolean) -> Unit = {},
+  val privacy: Boolean = false,
+  val onPrivacyChange: (Boolean) -> Unit = {},
+  val showSilent: Boolean = false,
+  val onShowSilentChange: (Boolean) -> Unit = {},
+)
+
 @Composable
 internal fun SettingsSheet(
   d: (Float) -> Dp,
@@ -24,25 +49,8 @@ internal fun SettingsSheet(
   onDefaultClick: () -> Unit,
   onSystemSettings: () -> Unit,
   onClose: () -> Unit,
-  apps: List<AppEntry> = emptyList(),
-  dockPackages: List<String> = emptyList(),
-  onDockPackagesChange: (List<String>) -> Unit = {},
-  dockIcons: Map<String, String> = emptyMap(),
-  onDockIconChange: (String, String) -> Unit = { _, _ -> },
-  aiPackage: String? = null,
-  onAiPackageChange: (String?) -> Unit = {},
-  startAiPicker: Boolean = false,
-  onAiPickerConsumed: () -> Unit = {},
-  notificationsEnabled: Boolean = true,
-  onNotificationsEnabledChange: (Boolean) -> Unit = {},
-  dockBadgesEnabled: Boolean = true,
-  onDockBadgesEnabledChange: (Boolean) -> Unit = {},
-  hideOngoingNotifications: Boolean = true,
-  onHideOngoingNotificationsChange: (Boolean) -> Unit = {},
-  privacyNotifications: Boolean = false,
-  onPrivacyNotificationsChange: (Boolean) -> Unit = {},
-  showSilentNotifications: Boolean = false,
-  onShowSilentNotificationsChange: (Boolean) -> Unit = {},
+  dockSettings: DockSettingsState = DockSettingsState(),
+  notificationSettings: NotificationSettings = NotificationSettings(),
   clockCentered: Boolean = false,
   onClockCenteredChange: (Boolean) -> Unit = {},
 ) {
@@ -103,19 +111,7 @@ internal fun SettingsSheet(
     Spacer(Modifier.height(d(20f)))
     Text(text = "首屏导航", fontSize = t(12f), fontWeight = FontWeight.SemiBold, color = P.subInk)
     Spacer(Modifier.height(d(8f)))
-    DockConfigSection(
-      d = d,
-      t = t,
-      apps = apps,
-      dockPackages = dockPackages,
-      onDockPackagesChange = onDockPackagesChange,
-      dockIcons = dockIcons,
-      onDockIconChange = onDockIconChange,
-      aiPackage = aiPackage,
-      onAiPackageChange = onAiPackageChange,
-      startAiPicker = startAiPicker,
-      onAiPickerConsumed = onAiPickerConsumed,
-    )
+    DockConfigSection(d = d, t = t, state = dockSettings)
 
     // ---------------- 主屏通知 ----------------
     Spacer(Modifier.height(d(20f)))
@@ -126,8 +122,8 @@ internal fun SettingsSheet(
       t = t,
       title = "主屏通知预览",
       subtitle = "在首屏显示通知胶囊堆叠",
-      checked = notificationsEnabled,
-      onToggle = { onNotificationsEnabledChange(!notificationsEnabled) },
+      checked = notificationSettings.enabled,
+      onToggle = { notificationSettings.onEnabledChange(!notificationSettings.enabled) },
     )
     Spacer(Modifier.height(d(8f)))
     ToggleRow(
@@ -135,8 +131,8 @@ internal fun SettingsSheet(
       t = t,
       title = "Dock 通知圆点",
       subtitle = "在首屏导航图标右上角显示未读数量角标",
-      checked = dockBadgesEnabled,
-      onToggle = { onDockBadgesEnabledChange(!dockBadgesEnabled) },
+      checked = notificationSettings.dockBadgesEnabled,
+      onToggle = { notificationSettings.onDockBadgesEnabledChange(!notificationSettings.dockBadgesEnabled) },
     )
     Spacer(Modifier.height(d(8f)))
     ToggleRow(
@@ -144,8 +140,8 @@ internal fun SettingsSheet(
       t = t,
       title = "隐藏常驻通知",
       subtitle = "过滤常驻或进行中的通知",
-      checked = hideOngoingNotifications,
-      onToggle = { onHideOngoingNotificationsChange(!hideOngoingNotifications) },
+      checked = notificationSettings.hideOngoing,
+      onToggle = { notificationSettings.onHideOngoingChange(!notificationSettings.hideOngoing) },
     )
     Spacer(Modifier.height(d(8f)))
     ToggleRow(
@@ -153,8 +149,8 @@ internal fun SettingsSheet(
       t = t,
       title = "隐藏通知内容（隐私模式）",
       subtitle = "摘要统一显示为「新通知」",
-      checked = privacyNotifications,
-      onToggle = { onPrivacyNotificationsChange(!privacyNotifications) },
+      checked = notificationSettings.privacy,
+      onToggle = { notificationSettings.onPrivacyChange(!notificationSettings.privacy) },
     )
     Spacer(Modifier.height(d(8f)))
     ToggleRow(
@@ -162,8 +158,8 @@ internal fun SettingsSheet(
       t = t,
       title = "展示静默通知",
       subtitle = "显示低重要度或静默通知",
-      checked = showSilentNotifications,
-      onToggle = { onShowSilentNotificationsChange(!showSilentNotifications) },
+      checked = notificationSettings.showSilent,
+      onToggle = { notificationSettings.onShowSilentChange(!notificationSettings.showSilent) },
     )
 
     // ---------------- 权限 ----------------

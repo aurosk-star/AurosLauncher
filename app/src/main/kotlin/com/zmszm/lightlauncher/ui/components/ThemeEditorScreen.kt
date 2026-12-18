@@ -621,50 +621,48 @@ private fun AppPickerOverlay(
   onReset: (AppEntry) -> Unit,
 ) {
   val context = LocalContext.current
-  Box(modifier = Modifier.fillMaxSize().background(P.sheet).statusBarsPadding().navigationBarsPadding()) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = d(20f), vertical = d(8f))) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(text = "自定义应用图标", fontSize = t(20f), fontWeight = FontWeight.Bold, color = P.ink)
-        Spacer(Modifier.weight(1f))
-        SheetPill(d, t, "返回", onDismiss)
-      }
-      Spacer(Modifier.height(d(4f)))
-      Text(
-        text = "点击应用为其选择新图标；已自定义的应用可单独重置。",
-        fontSize = t(11f),
-        color = P.subInk,
-        lineHeight = t(15f),
-      )
-      Spacer(Modifier.height(d(8f)))
-      Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-        apps.forEach { app ->
-          val customized = remember(app, iconRevision) { hasCustomIcon(context, app.packageName, app.activityName) }
-          AppListRow(
-            app = app,
-            d = d,
-            t = t,
-            iconSize = 40f,
-            iconCircle = true,
-            subtitle = if (customized) "已自定义图标" else app.packageName,
-            trailing = {
-              if (customized) {
-                Text(
-                  text = "重置",
-                  fontSize = t(12f),
-                  fontWeight = FontWeight.Medium,
-                  color = P.ink,
-                  modifier =
-                    Modifier.clip(RoundedCornerShape(d(14f)))
-                      .clickable { onReset(app) }
-                      .padding(horizontal = d(10f), vertical = d(6f)),
-                )
-              } else {
-                Text(text = "选择", fontSize = t(12f), color = P.subInk)
-              }
-            },
-            onClick = { onPick(app) },
-          )
-        }
+  SheetOverlayScaffold(d = d, top = 8f, bottom = 8f) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text(text = "自定义应用图标", fontSize = t(20f), fontWeight = FontWeight.Bold, color = P.ink)
+      Spacer(Modifier.weight(1f))
+      SheetPill(d, t, "返回", onDismiss)
+    }
+    Spacer(Modifier.height(d(4f)))
+    Text(
+      text = "点击应用为其选择新图标；已自定义的应用可单独重置。",
+      fontSize = t(11f),
+      color = P.subInk,
+      lineHeight = t(15f),
+    )
+    Spacer(Modifier.height(d(8f)))
+    Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+      apps.forEach { app ->
+        val customized = remember(app, iconRevision) { hasCustomIcon(context, app.packageName, app.activityName) }
+        AppListRow(
+          app = app,
+          d = d,
+          t = t,
+          iconSize = 40f,
+          iconCircle = true,
+          subtitle = if (customized) "已自定义图标" else app.packageName,
+          trailing = {
+            if (customized) {
+              Text(
+                text = "重置",
+                fontSize = t(12f),
+                fontWeight = FontWeight.Medium,
+                color = P.ink,
+                modifier =
+                  Modifier.clip(RoundedCornerShape(d(14f)))
+                    .clickable { onReset(app) }
+                    .padding(horizontal = d(10f), vertical = d(6f)),
+              )
+            } else {
+              Text(text = "选择", fontSize = t(12f), color = P.subInk)
+            }
+          },
+          onClick = { onPick(app) },
+        )
       }
     }
   }
