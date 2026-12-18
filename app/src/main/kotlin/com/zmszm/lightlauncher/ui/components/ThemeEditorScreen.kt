@@ -242,15 +242,7 @@ internal fun ThemeEditorScreen(
   }
 
   Box(modifier = Modifier.fillMaxSize().background(P.sheet)) {
-    Column(
-      modifier =
-        Modifier.fillMaxSize()
-          .statusBarsPadding()
-          .navigationBarsPadding()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = d(20f))
-          .padding(top = d(6f), bottom = d(30f))
-    ) {
+    SheetPageScaffold(d = d, top = 6f, bottom = 30f) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = "主题编辑器", fontSize = t(22f), fontWeight = FontWeight.Bold, color = P.ink)
         Spacer(Modifier.weight(1f))
@@ -647,53 +639,31 @@ private fun AppPickerOverlay(
       Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
         apps.forEach { app ->
           val customized = remember(app, iconRevision) { hasCustomIcon(context, app.packageName, app.activityName) }
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(d(16f)))
-                .clickable { onPick(app) }
-                .padding(horizontal = d(6f), vertical = d(6f)),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Image(
-              bitmap = app.icon,
-              contentDescription = app.label,
-              modifier = Modifier.size(d(40f)).clip(CircleShape),
-              contentScale = ContentScale.Crop,
-            )
-            Spacer(Modifier.width(d(12f)))
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = app.label,
-                fontSize = t(13f),
-                fontWeight = FontWeight.Medium,
-                color = P.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Text(
-                text = if (customized) "已自定义图标" else app.packageName,
-                fontSize = t(10f),
-                color = P.subInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            if (customized) {
-              Text(
-                text = "重置",
-                fontSize = t(12f),
-                fontWeight = FontWeight.Medium,
-                color = P.ink,
-                modifier =
-                  Modifier.clip(RoundedCornerShape(d(14f)))
-                    .clickable { onReset(app) }
-                    .padding(horizontal = d(10f), vertical = d(6f)),
-              )
-            } else {
-              Text(text = "选择", fontSize = t(12f), color = P.subInk)
-            }
-          }
+          AppListRow(
+            app = app,
+            d = d,
+            t = t,
+            iconSize = 40f,
+            iconCircle = true,
+            subtitle = if (customized) "已自定义图标" else app.packageName,
+            trailing = {
+              if (customized) {
+                Text(
+                  text = "重置",
+                  fontSize = t(12f),
+                  fontWeight = FontWeight.Medium,
+                  color = P.ink,
+                  modifier =
+                    Modifier.clip(RoundedCornerShape(d(14f)))
+                      .clickable { onReset(app) }
+                      .padding(horizontal = d(10f), vertical = d(6f)),
+                )
+              } else {
+                Text(text = "选择", fontSize = t(12f), color = P.subInk)
+              }
+            },
+            onClick = { onPick(app) },
+          )
         }
       }
     }

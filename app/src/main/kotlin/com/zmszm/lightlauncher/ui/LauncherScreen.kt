@@ -92,15 +92,19 @@ import com.zmszm.lightlauncher.config.materialYouAmbientPalette
 import com.zmszm.lightlauncher.config.materialYouPalette
 import com.zmszm.lightlauncher.data.IconPackInfo
 import com.zmszm.lightlauncher.data.NotificationRepository
+import com.zmszm.lightlauncher.data.defaultDockPackages
+import com.zmszm.lightlauncher.data.detectDefaultAiApp
 import com.zmszm.lightlauncher.data.discoverIconPacks
+import com.zmszm.lightlauncher.data.encodeDockIcons
 import com.zmszm.lightlauncher.data.loadApps
+import com.zmszm.lightlauncher.data.parseDockIcons
+import com.zmszm.lightlauncher.data.parseDockPackages
+import com.zmszm.lightlauncher.data.readThemePrefs
+import com.zmszm.lightlauncher.util.snapClockOffset
 import com.zmszm.lightlauncher.util.openSystemWallpaperPicker
 import com.zmszm.lightlauncher.config.DarkPalette
 import com.zmszm.lightlauncher.config.LightPalette
 import com.zmszm.lightlauncher.config.LocalPalette
-import com.zmszm.lightlauncher.config.ICON_SHAPE_CIRCLE
-import com.zmszm.lightlauncher.config.ICON_SOURCE_SYSTEM
-import com.zmszm.lightlauncher.config.ICON_STYLE_COLOR
 import com.zmszm.lightlauncher.config.MODE_AMBIENT
 import com.zmszm.lightlauncher.config.MODE_CUSTOM
 import com.zmszm.lightlauncher.config.MODE_NATIVE
@@ -154,6 +158,7 @@ import com.zmszm.lightlauncher.util.openHomeSettings
 import com.zmszm.lightlauncher.util.openAppNotificationSettings
 import com.zmszm.lightlauncher.util.openWeatherApp
 import com.zmszm.lightlauncher.util.rememberClock
+import com.zmszm.lightlauncher.util.hasNotificationPermission
 import com.zmszm.lightlauncher.util.systemNotificationBadgesEnabled
 import kotlin.math.roundToInt
 
@@ -184,20 +189,19 @@ internal fun LauncherScreen(
   val palette = dynamicScheme?.let { materialYouPalette(it) } ?: if (darkMode) DarkPalette else LightPalette
   val dynamicAmbient = dynamicScheme?.let { materialYouAmbientPalette(it) }
   val prefs = remember(context) { context.getSharedPreferences("light_launcher", Context.MODE_PRIVATE) }
+  val initialTheme = remember(prefs) { readThemePrefs(prefs) }
 
   var allApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
   var refreshTick by remember { mutableIntStateOf(0) }
   // 0 = closed, 1 = app drawer, 2 = launcher settings (single native bottom sheet)
   var sheetPage by remember { mutableIntStateOf(0) }
   var isDefault by remember { mutableStateOf(isDefaultHome(context)) }
-  var iconPackKey by remember {
-    mutableStateOf(prefs.getString("icon_pack", ICON_SOURCE_SYSTEM) ?: ICON_SOURCE_SYSTEM)
-  }
+  var iconPackKey by remember { mutableStateOf(initialTheme.iconPackKey) }
   var iconPacks by remember { mutableStateOf<List<IconPackInfo>>(emptyList()) }
   var clockOffset by remember {
     mutableStateOf(Offset(prefs.getFloat("pos_clock_x", 0f), prefs.getFloat("pos_clock_y", 0f)))
   }
-  var clockCentered by remember { mutableStateOf(prefs.getBoolean("clock_center", false)) }
+  var clockCentered by remember { mutableStateOf(initialTheme.clockCentered) }
   var clockSize by remember { mutableStateOf(IntSize.Zero) }
   var draggingComponent by remember { mutableStateOf(false) }
   var suppressSwipeUntil by remember { mutableStateOf(0L) }
@@ -229,21 +233,11 @@ internal fun LauncherScreen(
       aiPackage?.let { pkg -> allApps.firstOrNull { it.packageName == pkg } }
     }
 
-  var wallpaperMode by remember {
-    mutableStateOf(prefs.getString("wallpaper_mode", MODE_NATIVE) ?: MODE_NATIVE)
-  }
-  var glassStyleKey by remember {
-    mutableStateOf(prefs.getString("glass_style", "regular") ?: "regular")
-  }
-  var ambientThemeKey by remember {
-    mutableStateOf(prefs.getString("ambient_theme", "moon") ?: "moon")
-  }
-  var iconStyleKey by remember {
-    mutableStateOf(prefs.getString("icon_style", ICON_STYLE_COLOR) ?: ICON_STYLE_COLOR)
-  }
-  var iconShapeKey by remember {
-    mutableStateOf(prefs.getString("icon_shape", ICON_SHAPE_CIRCLE) ?: ICON_SHAPE_CIRCLE)
-  }
+  var wallpaperMode by remember { mutableStateOf(initialTheme.wallpaperMode) }
+  var glassStyleKey by remember { mutableStateOf(initialTheme.glassStyleKey) }
+  var ambientThemeKey by remember { mutableStateOf(initialTheme.ambientThemeKey) }
+  var iconStyleKey by remember { mutableStateOf(initialTheme.iconStyleKey) }
+  var iconShapeKey by remember { mutableStateOf(initialTheme.iconShapeKey) }
   var editorOpen by remember { mutableStateOf(false) }
   var customWallpaper by remember { mutableStateOf<LoadedWallpaper?>(null) }
   var customFontFamily by remember { mutableStateOf(loadCustomFontFamily(context)) }
@@ -260,6 +254,7 @@ internal fun LauncherScreen(
   var weatherTick by remember { mutableIntStateOf(0) }
   var canLocate by remember { mutableStateOf(hasLocationPermission(context)) }
   var notificationAccess by remember { mutableStateOf(MusicRepository.hasAccess(context)) }
+  var postNotificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
   var notificationBadgesEnabled by remember { mutableStateOf(systemNotificationBadgesEnabled(context)) }
   var notificationsEnabled by remember { mutableStateOf(prefs.getBoolean("notif_home_enabled", true)) }
   var dockBadgesEnabled by remember { mutableStateOf(prefs.getBoolean("notif_dock_badge", true)) }
@@ -335,16 +330,22 @@ internal fun LauncherScreen(
       if (granted) weatherTick++
     }
 
+  val requestPostNotificationsPermission =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      postNotificationsGranted = granted
+    }
+
   val clock = rememberClock()
 
   fun reloadThemePrefs() {
-    wallpaperMode = prefs.getString("wallpaper_mode", MODE_NATIVE) ?: MODE_NATIVE
-    glassStyleKey = prefs.getString("glass_style", "regular") ?: "regular"
-    ambientThemeKey = prefs.getString("ambient_theme", "moon") ?: "moon"
-    iconStyleKey = prefs.getString("icon_style", ICON_STYLE_COLOR) ?: ICON_STYLE_COLOR
-    iconShapeKey = prefs.getString("icon_shape", ICON_SHAPE_CIRCLE) ?: ICON_SHAPE_CIRCLE
-    iconPackKey = prefs.getString("icon_pack", ICON_SOURCE_SYSTEM) ?: ICON_SOURCE_SYSTEM
-    clockCentered = prefs.getBoolean("clock_center", false)
+    val p = readThemePrefs(prefs)
+    wallpaperMode = p.wallpaperMode
+    glassStyleKey = p.glassStyleKey
+    ambientThemeKey = p.ambientThemeKey
+    iconStyleKey = p.iconStyleKey
+    iconShapeKey = p.iconShapeKey
+    iconPackKey = p.iconPackKey
+    clockCentered = p.clockCentered
   }
 
   // Reload apps and default-home state every time we return to the home screen.
@@ -358,6 +359,7 @@ internal fun LauncherScreen(
           allFilesAccessGranted = isAllFilesAccessGranted(context)
           canLocate = hasLocationPermission(context)
           notificationAccess = MusicRepository.hasAccess(context)
+          postNotificationsGranted = hasNotificationPermission(context)
           notificationBadgesEnabled = systemNotificationBadgesEnabled(context)
           reloadThemePrefs()
           customFontFamily = loadCustomFontFamily(context)
@@ -545,7 +547,7 @@ internal fun LauncherScreen(
 
   // Walk through the permissions step by step instead of firing several dialogs at once.
   LaunchedEffect(Unit) {
-    val missing = !canReadWallpaper || !canLocate || !notificationAccess
+    val missing = !canReadWallpaper || !canLocate || !notificationAccess || !postNotificationsGranted
     if (missing) guideOpen = true
   }
 
@@ -557,6 +559,7 @@ internal fun LauncherScreen(
       allFilesAccessGranted = isAllFilesAccessGranted(context)
       canLocate = hasLocationPermission(context)
       notificationAccess = MusicRepository.hasAccess(context)
+      postNotificationsGranted = hasNotificationPermission(context)
       notificationBadgesEnabled = systemNotificationBadgesEnabled(context)
     }
   }
@@ -568,7 +571,7 @@ internal fun LauncherScreen(
   BackHandler(enabled = settingsOpen) { settingsOpen = false }
   BackHandler(enabled = guideOpen) {
     // The guide cannot be dismissed until every permission step is granted.
-    if (canReadWallpaper && canLocate && notificationAccess) {
+    if (canReadWallpaper && canLocate && notificationAccess && postNotificationsGranted) {
       prefs.edit().putBoolean("perm_guide_seen", true).apply()
       guideOpen = false
     }
@@ -673,37 +676,21 @@ internal fun LauncherScreen(
       )
     val availableAboveMusicPx = stackAnchorTopPx - statusTopPx
 
-    // Clock block snaps: 4 equal vertical bands × left / center / right columns.
+    // Clock block snaps: 5 equal vertical bands × left / center / right columns.
     fun snapClockToGrid() {
       if (clockSize.width == 0 || clockSize.height == 0) return
-      val unit = s * density.density
-      val defaultLeft =
-        if (clockCentered) (screenWpx - clockSize.width) / 2f else 28f * unit
-      val defaultTop = statusTopPx + 30f * unit
-      val curLeft = defaultLeft + if (clockCentered) 0f else clockOffset.x * unit
-      val curTop = defaultTop + clockOffset.y * unit
-      val marginPx = 28f * unit
-      val usableTop = statusTopPx
-      val usableBottom = max(usableTop + 1f, screenHpx - navBottomPx - (98f + dockReserveDp) * unit)
-      val band = (usableBottom - usableTop) / 5f
-      val centerY = curTop + clockSize.height / 2f
-      val row = ((centerY - usableTop) / band).toInt().coerceIn(0, 4)
-      val targetTop =
-        (usableTop + band * (row + 0.5f) - clockSize.height / 2f)
-          .coerceIn(statusTopPx, max(statusTopPx, usableBottom - clockSize.height))
-      val targetLeft =
-        if (clockCentered) {
-          defaultLeft
-        } else {
-          val targetsLeft =
-            listOf(marginPx, (screenWpx - clockSize.width) / 2f, screenWpx - clockSize.width - marginPx)
-          val centerX = curLeft + clockSize.width / 2f
-          targetsLeft.minByOrNull { kotlin.math.abs(it + clockSize.width / 2f - centerX) } ?: marginPx
-        }
       clockOffset =
-        Offset(
-          if (clockCentered) 0f else (targetLeft - defaultLeft) / unit,
-          (targetTop - defaultTop) / unit,
+        snapClockOffset(
+          current = clockOffset,
+          clockSize = clockSize,
+          screenWpx = screenWpx,
+          screenHpx = screenHpx,
+          screenScale = s,
+          density = density.density,
+          statusTopPx = statusTopPx,
+          navBottomPx = navBottomPx,
+          dockReserveDp = dockReserveDp,
+          centered = clockCentered,
         )
       prefs
         .edit()
@@ -1172,11 +1159,19 @@ internal fun LauncherScreen(
               ),
               PermissionStep(
                 index = "3",
-                title = "通知使用权",
-                description = "用于读取系统媒体会话与系统通知，在桌面显示音乐卡片和主屏通知胶囊；未授权时两者都不会出现。",
-                granted = notificationAccess,
-                actionLabel = "去开启",
-                onAction = { MusicRepository.openAccessSettings(context) },
+                title = "通知使用权与系统通知权限",
+                description = "用于读取系统媒体会话与系统通知，在桌面显示音乐卡片和主屏通知胶囊；同时需要允许轻桌面发送系统通知。",
+                granted = notificationAccess && postNotificationsGranted,
+                actionLabel = if (!postNotificationsGranted) "开启系统通知权限" else "去开启",
+                onAction = {
+                  if (!postNotificationsGranted && Build.VERSION.SDK_INT >= 33) {
+                    try {
+                      requestPostNotificationsPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } catch (_: Exception) {}
+                  } else {
+                    MusicRepository.openAccessSettings(context)
+                  }
+                },
                 note =
                   if (notificationAccess && !notificationBadgesEnabled) {
                     "系统通知圆点当前未开启，Dock 上的未读角标可能无法显示，可前往系统设置开启。"
@@ -1194,7 +1189,7 @@ internal fun LauncherScreen(
               ),
             ),
           onFinish = {
-            if (canReadWallpaper && canLocate && notificationAccess) {
+            if (canReadWallpaper && canLocate && notificationAccess && postNotificationsGranted) {
               prefs.edit().putBoolean("perm_guide_seen", true).apply()
               guideOpen = false
             }
@@ -1224,105 +1219,4 @@ internal fun LauncherScreen(
   }
 }
 
-private fun parseDockPackages(raw: String?): List<String> =
-  raw?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(4) ?: emptyList()
 
-private fun parseDockIcons(raw: String?): Map<String, String> {
-  if (raw.isNullOrBlank()) return emptyMap()
-  val out = LinkedHashMap<String, String>()
-  raw.split(';').forEach { entry ->
-    val idx = entry.indexOf('=')
-    if (idx > 0) {
-      val pkg = entry.substring(0, idx).trim()
-      val icon = entry.substring(idx + 1).trim()
-      if (pkg.isNotEmpty() && icon.isNotEmpty()) out[pkg] = icon
-    }
-  }
-  return out
-}
-
-private fun encodeDockIcons(map: Map<String, String>): String =
-  map.entries.joinToString(";") { "${it.key}=${it.value}" }
-
-private val AiAppLabelKeywords =
-  listOf(
-    "豆包",
-    "deepseek",
-    "chatgpt",
-    "kimi",
-    "通义",
-    "文心一言",
-    "腾讯元宝",
-    "gemini",
-    "claude",
-    "copilot",
-    "doubao",
-    "智谱清言",
-    "讯飞星火",
-    "perplexity",
-  )
-
-private val AiPackageHints =
-  listOf(
-    "doubao",
-    "deepseek",
-    "chatgpt",
-    "openai",
-    "moonshot",
-    "kimi",
-    "tongyi",
-    "qwen",
-    "ernie",
-    "yiyan",
-    "yuanbao",
-    "gemini",
-    "anthropic",
-    "claude",
-    "copilot",
-    "perplexity",
-    "xinghuo",
-    "iflytek",
-    "chatglm",
-    "zhipu",
-    "mistral",
-  )
-
-private fun detectDefaultAiApp(apps: List<AppEntry>): AppEntry? =
-  apps.firstOrNull { a -> AiAppLabelKeywords.any { a.label.contains(it, ignoreCase = true) } }
-    ?: apps.firstOrNull { a ->
-      val pkg = a.packageName.lowercase()
-      AiPackageHints.any { pkg.contains(it) }
-    }
-
-private data class DockHint(val labels: List<String>, val packageHints: List<String>)
-
-private val DockHints =
-  listOf(
-    DockHint(listOf("电话"), listOf("dialer", "contacts", "phone")),
-    DockHint(listOf("信息", "短信"), listOf("mms", "messaging", "sms")),
-    DockHint(listOf("浏览器"), listOf("browser")),
-    DockHint(listOf("相机"), listOf("camera")),
-    DockHint(listOf("设置"), listOf("settings")),
-    DockHint(listOf("相册", "照片"), listOf("gallery", "photos")),
-    DockHint(listOf("时钟", "闹钟"), listOf("clock")),
-  )
-
-private val DockPackageExcludes =
-  listOf("manager", "cleaner", "assistant", "security", "guard", "housekeeper", "launcher", "theme", "store", "market")
-
-private fun defaultDockPackages(apps: List<AppEntry>): List<String> {
-  val out = ArrayList<String>()
-  for (hint in DockHints) {
-    val app =
-      apps.firstOrNull { a -> hint.labels.any { a.label.contains(it) } }
-        ?: apps.firstOrNull { a ->
-          val pkg = a.packageName.lowercase()
-          hint.packageHints.any { pkg.contains(it) } &&
-            DockPackageExcludes.none { pkg.contains(it) }
-        }
-        ?: continue
-    if (app.packageName !in out) out.add(app.packageName)
-    if (out.size >= 4) break
-  }
-  return out
-}

@@ -95,11 +95,9 @@ internal fun loadSystemWallpaper(context: Context): LoadedWallpaper? {
       val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
       BitmapFactory.decodeFileDescriptor(file.fileDescriptor, null, bounds)
       if (bounds.outWidth > 0 && bounds.outHeight > 0) {
-        var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2
         val opts =
           BitmapFactory.Options().apply {
-            inSampleSize = sample
+            inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
             // Wallpapers are opaque photos: RGB_565 keeps full resolution at half the native memory.
             inPreferredConfig = Bitmap.Config.RGB_565
           }
@@ -212,31 +210,4 @@ private fun blendColor(color: Int, base: Int, fraction: Float): Int {
     lerp(Color.green(color), Color.green(base)),
     lerp(Color.blue(color), Color.blue(base)),
   )
-}
-
-internal fun isTopAreaDark(bitmap: Bitmap): Boolean {
-  val w = bitmap.width
-  val h = bitmap.height
-  if (w <= 0 || h <= 0) return false
-  val maxX = max(1, (w * 0.6f).toInt())
-  val stepX = max(1, maxX / 20)
-  val stepY = max(1, h / 24)
-  val maxY = max(1, (h * 0.22f).toInt())
-  var sum = 0.0
-  var count = 0
-  var y = 0
-  while (y < maxY) {
-    var x = 0
-    while (x < maxX) {
-      val c = bitmap.getPixel(x, y)
-      sum +=
-        0.2126 * ((c shr 16) and 0xFF) / 255.0 +
-          0.7152 * ((c shr 8) and 0xFF) / 255.0 +
-          0.0722 * (c and 0xFF) / 255.0
-      count++
-      x += stepX
-    }
-    y += stepY
-  }
-  return count > 0 && (sum / count) < 0.5
 }

@@ -114,11 +114,9 @@ internal fun decodeScaled(
   val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
   BitmapFactory.decodeFile(path, bounds)
   if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-  var sample = 1
-  while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2
   val opts =
     BitmapFactory.Options().apply {
-      inSampleSize = sample
+      inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
       inPreferredConfig = preferredConfig
     }
   val decoded = BitmapFactory.decodeFile(path, opts) ?: return null

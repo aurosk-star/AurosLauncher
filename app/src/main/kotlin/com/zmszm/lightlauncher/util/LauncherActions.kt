@@ -1,5 +1,6 @@
 package com.zmszm.lightlauncher.util
 
+import android.Manifest
 import android.app.WallpaperManager
 import android.app.role.RoleManager
 import android.content.ComponentName
@@ -7,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import com.zmszm.lightlauncher.model.AppEntry
@@ -60,6 +62,10 @@ internal fun openAppDetails(context: Context, packageName: String) {
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
   )
 }
+
+internal fun hasNotificationPermission(context: Context): Boolean =
+  Build.VERSION.SDK_INT < 33 ||
+    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 internal fun systemNotificationBadgesEnabled(context: Context): Boolean =
   try {

@@ -66,6 +66,11 @@ import kotlin.math.abs
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
+private const val CAPSULE_HEIGHT = 46f
+private const val CAPSULE_RADIUS = 23f
+
+private fun capsuleShape(d: (Float) -> Dp) = RoundedCornerShape(d(CAPSULE_RADIUS))
+
 /**
  * Minimal glass notification capsules shown above the music card / home dock.
  * Collapsed: up to 3 stacked layers (2 while music is playing). Expanded: plain capsule rows.
@@ -173,7 +178,7 @@ internal fun NotificationStack(
             LazyColumn(
               modifier =
                 Modifier.width(d(CARD_W))
-                  .height(d(46f * 4 + 8f * 3)),
+                  .height(d(CAPSULE_HEIGHT * 4 + 8f * 3)),
               verticalArrangement = Arrangement.spacedBy(d(8f)),
             ) {
               val (pinnedGroup, pinnedEntry) = expandedRows.first()
@@ -236,12 +241,11 @@ internal fun NotificationStack(
         }
       } else if (collapsedSingle) {
         val total = groups.sumOf { it.count }
-        val shape = remember(d) { RoundedCornerShape(d(23f)) }
         Row(
           modifier =
             Modifier.width(d(CARD_W))
-              .height(d(46f))
-              .then(glassSurface(backdrop, material, darkMode, shape, d))
+              .height(d(CAPSULE_HEIGHT))
+              .then(glassSurface(backdrop, material, darkMode, capsuleShape(d), d))
               .pointerInput(groups.size) {
                 detectTapGestures(onTap = { onExpandChange(true) })
               }
@@ -263,7 +267,7 @@ internal fun NotificationStack(
       } else {
         val stackHeight by
           animateDpAsState(
-            targetValue = d(46f + 9f * (layerCount - 1).coerceAtLeast(0)),
+            targetValue = d(CAPSULE_HEIGHT + 9f * (layerCount - 1).coerceAtLeast(0)),
             animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
             label = "notificationStackHeight",
           )
@@ -335,12 +339,11 @@ private fun NotificationLayer(
       }
     }
   }
-  val shape = remember(d) { RoundedCornerShape(d(23f)) }
   Box(
     modifier =
       modifier
         .width(d(CARD_W))
-        .height(d(46f))
+        .height(d(CAPSULE_HEIGHT))
         .offset(y = d(offsetY.value))
         .graphicsLayer {
           scaleX = scale.value
@@ -369,7 +372,7 @@ private fun NotificationLayer(
         modifier =
           Modifier
             .fillMaxSize()
-            .then(glassSurface(backdrop, material, darkMode, shape, d))
+            .then(glassSurface(backdrop, material, darkMode, capsuleShape(d), d))
             .pointerInput(group.packageName, group.latestKey) {
               detectTapGestures(onTap = { onExpand() })
             },
@@ -390,19 +393,18 @@ private fun InteractiveNotificationCapsule(
   onSwipeUp: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val shape = remember(d) { RoundedCornerShape(d(23f)) }
   var dragX by remember(group.latestKey) { mutableFloatStateOf(0f) }
   val horizontalThresholdPx = with(LocalDensity.current) { d(56f).toPx() }
   Box(
     modifier =
       modifier
         .width(d(CARD_W))
-        .height(d(46f))
+        .height(d(CAPSULE_HEIGHT))
         .graphicsLayer {
           translationX = dragX
           alpha = (1f - abs(dragX) / (horizontalThresholdPx * 1.8f)).coerceIn(0.35f, 1f)
         }
-        .then(glassSurface(backdrop, material, darkMode, shape, d))
+        .then(glassSurface(backdrop, material, darkMode, capsuleShape(d), d))
         .pointerInput(group.latestKey) {
           detectHorizontalDragGestures(
             onDragStart = { dragX = 0f },

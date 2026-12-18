@@ -409,11 +409,16 @@ private fun AppPickerDialog(
       } else {
         LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
           items(filtered, key = { it.packageName + "/" + it.activityName }) { app ->
-            AppPickerRow(
+            AppListRow(
               app = app,
-              selected = currentPackage == app.packageName,
               d = d,
               t = t,
+              trailing =
+                if (currentPackage == app.packageName) {
+                  { Text(text = "当前", fontSize = t(11f), color = P.subInk) }
+                } else {
+                  null
+                },
               onClick = { onPick(app.packageName) },
             )
           }
@@ -424,11 +429,14 @@ private fun AppPickerDialog(
 }
 
 @Composable
-private fun AppPickerRow(
+internal fun AppListRow(
   app: AppEntry,
-  selected: Boolean,
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
+  iconSize: Float = 38f,
+  iconCircle: Boolean = false,
+  subtitle: String? = app.packageName.takeIf { it != app.label },
+  trailing: (@Composable () -> Unit)? = null,
   onClick: () -> Unit,
 ) {
   Row(
@@ -439,11 +447,12 @@ private fun AppPickerRow(
         .padding(horizontal = d(8f), vertical = d(8f)),
     verticalAlignment = Alignment.CenterVertically,
   ) {
+    val iconShape = if (iconCircle) CircleShape else RoundedCornerShape(d(11f))
     Image(
       bitmap = app.icon,
       contentDescription = app.label,
       contentScale = ContentScale.Crop,
-      modifier = Modifier.size(d(38f)).clip(RoundedCornerShape(d(11f))),
+      modifier = Modifier.size(d(iconSize)).clip(iconShape),
     )
     Spacer(Modifier.width(d(12f)))
     Column(modifier = Modifier.weight(1f)) {
@@ -455,9 +464,9 @@ private fun AppPickerRow(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      if (app.packageName != app.label) {
+      if (subtitle != null) {
         Text(
-          text = app.packageName,
+          text = subtitle,
           fontSize = t(10.5f),
           color = P.subInk,
           maxLines = 1,
@@ -465,9 +474,7 @@ private fun AppPickerRow(
         )
       }
     }
-    if (selected) {
-      Text(text = "当前", fontSize = t(11f), color = P.subInk)
-    }
+    trailing?.invoke()
   }
 }
 
