@@ -9,7 +9,7 @@
 轻桌面是一款基于 Android 原生开发的启动器应用，采用 Material 3 设计语言与液态玻璃视觉效果，将时钟、天气、音乐控制与应用入口整合在简洁的主屏幕中。
 
 > [!NOTE]
-> 当前版本为 1.0，功能与交互可能随版本更新继续调整。应用需要 Android 12 及以上系统。
+> 当前版本为 0.0.1，功能与交互可能随版本更新继续调整。应用需要 Android 12 及以上系统。
 
 ## 界面预览
 
@@ -200,11 +200,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 性能面板由 `PerfSampler` 每秒采样 `/proc/self/stat`、`Debug.MemoryInfo` 与 `ActivityManager.MemoryInfo`；`/proc/stat` 在应用 UID 下不可读，系统 CPU 会显示不可用。
 - 主屏幕长按判定依赖 `clockBounds` / `musicBounds`（`boundsInRoot()`），调整组件布局时需保持这两个区域上报正确，以免长按组件误触发设置页。
 
+## 开源协议
+
+本项目采用 [Apache License 2.0](LICENSE) 协议开源。
+
 ## 应用信息
 
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | 轻桌面（LightLauncher） |
 | 应用包名 | `com.zmszm.lightlauncher` |
-| 当前版本 | 1.0 |
+| 当前版本 | 0.0.1 |
 | 系统要求 | Android 12 及以上 |
