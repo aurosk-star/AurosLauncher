@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,13 +37,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +62,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
@@ -87,7 +92,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.launch
 
 private val elastrator: Transliterator? by lazy {
   try {
@@ -162,22 +166,86 @@ internal fun AppDrawerSheet(
       }
     }
   val scrollState = rememberScrollState()
-  val scope = rememberCoroutineScope()
+  val currentSortedApps by rememberUpdatedState(sortedApps)
+  val currentIndexLetters by rememberUpdatedState(indexLetters)
+  val currentOnLaunch by rememberUpdatedState(onLaunch)
   var activeLetterIndex by remember { mutableIntStateOf(-1) }
+  var hoveredGridIndex by remember { mutableIntStateOf(-1) }
+  var rootSize by remember { mutableStateOf(IntSize.Zero) }
+  var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+  var gridOrigin by remember { mutableStateOf(Offset.Zero) }
+  var gridSize by remember { mutableStateOf(IntSize.Zero) }
   LaunchedEffect(sortedApps) {
     scrollState.scrollTo(0)
     activeLetterIndex = -1
-  }
-  fun scrollToLetter(index: Int) {
-    val letter = indexLetters.getOrNull(index) ?: return
-    val appIndex = sections[letter] ?: return
-    val row = appIndex / 4
-    val topPad = with(density) { d(10f).toPx() }
-    val rowStep = with(density) { (d(82f) + d(6f)).toPx() }
-    val target = (topPad + row * rowStep).toInt()
-    scope.launch { scrollState.scrollTo(target.coerceIn(0, scrollState.maxValue)) }
+    hoveredGridIndex = -1
   }
   val focusManager = LocalFocusManager.current
+  val activeLetter = activeLetterIndex.takeIf { it >= 0 }?.let { indexLetters.getOrNull(it) }
+  val matchedApps =
+    remember(sortedApps, activeLetter) {
+      if (activeLetter == null) {
+        emptyList()
+      } else {
+        sortedApps.filter { letterOf(it.label) == activeLetter }.take(25)
+      }
+    }
+  val indexEndPadding = d(10f)
+  val indexWidth = d(28f)
+  val indexHeightDp = d(430f)
+  val indexWpx = with(density) { indexWidth.toPx() }
+  val indexEndPaddingPx = with(density) { indexEndPadding.toPx() }
+  val indexHeightPx = with(density) { indexHeightDp.toPx() }
+  val rootW = rootSize.width.toFloat()
+  val rootH = rootSize.height.toFloat()
+  val indexLeftPx = rootW - indexEndPaddingPx - indexWpx
+  val indexTopPx = ((rootH - indexHeightPx) / 2f).coerceAtLeast(0f)
+
+  val matchedCols = 5
+  val matchedCellW = d(62f)
+  val matchedCellH = d(66f)
+  val matchedGap = d(4f)
+  val matchedPadH = d(8f)
+  val matchedPadV = d(8f)
+  val matchedHeaderH = d(30f)
+  val matchedRows = (matchedApps.size + matchedCols - 1) / matchedCols
+  val matchedW =
+    matchedPadH * 2f +
+      matchedCellW * matchedCols.toFloat() +
+      matchedGap * (matchedCols - 1).toFloat()
+  val matchedH =
+    matchedPadV * 2f +
+      matchedHeaderH +
+      matchedCellH * matchedRows.coerceAtLeast(0).toFloat() +
+      matchedGap * (matchedRows - 1).coerceAtLeast(0).toFloat()
+  val matchedCellWPx = with(density) { matchedCellW.toPx() }
+
+  val matchedCellHPx = with(density) { matchedCellH.toPx() }
+  val matchedGapPx = with(density) { matchedGap.toPx() }
+  val matchedPadHPx = with(density) { matchedPadH.toPx() }
+  val matchedPadVPx = with(density) { matchedPadV.toPx() }
+  val matchedHeaderPx = with(density) { matchedHeaderH.toPx() }
+  val matchedWPx = with(density) { matchedW.toPx() }
+  val matchedHPx = with(density) { matchedH.toPx() }
+  val gridWpx = gridSize.width.toFloat()
+  val gridHpx = gridSize.height.toFloat()
+  val gridLeftRoot = gridOrigin.x - rootOrigin.x
+  val gridTopRoot = gridOrigin.y - rootOrigin.y
+  val matchedLeftPx = (gridWpx - matchedWPx).coerceAtLeast(0f)
+  val letterCenterRootY =
+    indexTopPx + (activeLetterIndex.coerceAtLeast(0) + 0.5f) * indexHeightPx / indexLetters.size
+  val matchedTopPx =
+    (letterCenterRootY - gridTopRoot - matchedHeaderPx - matchedCellHPx / 2f - matchedPadVPx)
+      .coerceIn(
+        with(density) { d(4f).toPx() },
+        (gridHpx - matchedHPx - with(density) { d(4f).toPx() })
+          .coerceAtLeast(with(density) { d(4f).toPx() }),
+      )
+  BackHandler(enabled = activeLetterIndex >= 0) {
+    activeLetterIndex = -1
+    hoveredGridIndex = -1
+  }
+
   val shape = remember(d) { RoundedCornerShape(topStart = d(34f), topEnd = d(34f)) }
   val glassModifier =
     Modifier.fillMaxSize()
@@ -192,7 +260,136 @@ internal fun AppDrawerSheet(
           shadowOffsetY = 6f,
         )
       )
-  Box(modifier = modifier.fillMaxSize().then(glassModifier)) {
+  Box(
+    modifier =
+      modifier.fillMaxSize()
+        .onSizeChanged { rootSize = it }
+        .onGloballyPositioned { rootOrigin = it.positionInRoot() }
+        .then(glassModifier)
+        .pointerInput(Unit) {
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val extraPx = with(density) { d(12f).toPx() }
+            fun indexGeometry(): FloatArray {
+              val rootW = rootSize.width.toFloat()
+              val rootH = rootSize.height.toFloat()
+              val w = with(density) { d(28f).toPx() }
+              val endPad = with(density) { d(10f).toPx() }
+              val h = with(density) { d(430f).toPx() }
+              return floatArrayOf(rootW - endPad - w, w, ((rootH - h) / 2f).coerceAtLeast(0f), h, rootW)
+            }
+            val geo = indexGeometry()
+            val indexLeft = geo[0]
+            val indexTop = geo[2]
+            val indexHeight = geo[3]
+            val rootW = geo[4]
+            fun letterAt(y: Float): Int {
+              val letters = currentIndexLetters
+              if (letters.isEmpty()) return -1
+              return (((y - indexTop) / indexHeight) * letters.size)
+                .toInt()
+                .coerceIn(0, letters.lastIndex)
+            }
+            fun matchedAppsNow(): List<AppEntry> {
+              val letter = currentIndexLetters.getOrNull(activeLetterIndex) ?: return emptyList()
+              return currentSortedApps.filter { letterOf(it.label) == letter }.take(25)
+            }
+            fun hitMatched(x: Float, y: Float): Int? {
+              val apps = matchedAppsNow()
+              if (apps.isEmpty() || activeLetterIndex < 0) return null
+              val cols = 5
+              val cellW = with(density) { d(62f).toPx() }
+              val cellH = with(density) { d(66f).toPx() }
+              val gap = with(density) { d(4f).toPx() }
+              val padH = with(density) { d(8f).toPx() }
+              val padV = with(density) { d(8f).toPx() }
+              val header = with(density) { d(30f).toPx() }
+              val rows = (apps.size + cols - 1) / cols
+              val panelW = padH * 2f + cellW * cols + gap * (cols - 1)
+              val panelH = padV * 2f + header + cellH * rows + gap * (rows - 1).coerceAtLeast(0)
+              val gridW = gridSize.width.toFloat()
+              val gridH = gridSize.height.toFloat()
+              if (gridW <= 0f || gridH <= 0f) return null
+              val left = (gridW - panelW).coerceAtLeast(0f)
+              val letterCenter =
+                indexTop + (activeLetterIndex + 0.5f) * indexHeight / currentIndexLetters.size
+              val gridTopRoot = gridOrigin.y - rootOrigin.y
+              val padEdge = with(density) { d(4f).toPx() }
+              val top =
+                (letterCenter - gridTopRoot - header - cellH / 2f - padV)
+                  .coerceIn(padEdge, (gridH - panelH - padEdge).coerceAtLeast(padEdge))
+              val panelLeftRoot = gridOrigin.x - rootOrigin.x + left
+              val panelTopRoot = gridTopRoot + top
+              val lx = x - panelLeftRoot - padH
+              val ly = y - panelTopRoot - padV - header
+              if (lx < 0f || ly < 0f) return null
+              val stepX = cellW + gap
+              val stepY = cellH + gap
+              if (lx > stepX * cols - gap || ly > stepY * rows - gap) return null
+              val physicalCol = (lx / stepX).toInt().coerceIn(0, cols - 1)
+              val row = (ly / stepY).toInt().coerceIn(0, rows - 1)
+              val col = cols - 1 - physicalCol
+              return (row * cols + col).takeIf { it in apps.indices }
+            }
+            val inIndex =
+              down.position.x >= indexLeft - extraPx &&
+                down.position.x <= rootW + extraPx &&
+                down.position.y >= indexTop - extraPx &&
+                down.position.y <= indexTop + indexHeight + extraPx
+            if (!inIndex) {
+              if (activeLetterIndex >= 0) {
+                val hit = hitMatched(down.position.x, down.position.y)
+                if (hit != null) {
+                  down.consume()
+                  var active = true
+                  while (active) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    if (!change.pressed) active = false
+                  }
+                  val apps = matchedAppsNow()
+                  activeLetterIndex = -1
+                  hoveredGridIndex = -1
+                  if (hit in apps.indices) currentOnLaunch(apps[hit])
+                } else {
+                  activeLetterIndex = -1
+                  hoveredGridIndex = -1
+                }
+              }
+              return@awaitEachGesture
+            }
+            down.consume()
+            activeLetterIndex = letterAt(down.position.y)
+            hoveredGridIndex = -1
+            var active = true
+            while (active) {
+              val event = awaitPointerEvent()
+              val change = event.changes.firstOrNull { it.id == down.id } ?: break
+              val pos = change.position
+              if (pos.x >= indexLeft - extraPx) {
+                val idx = letterAt(pos.y)
+                if (idx != activeLetterIndex) {
+                  activeLetterIndex = idx
+                  hoveredGridIndex = -1
+                }
+              } else {
+                val hit = hitMatched(pos.x, pos.y) ?: -1
+                if (hit != hoveredGridIndex) hoveredGridIndex = hit
+              }
+              change.consume()
+              if (!change.pressed) active = false
+            }
+            val hovered = hoveredGridIndex
+            val apps = matchedAppsNow()
+            hoveredGridIndex = -1
+            if (hovered in apps.indices) {
+              activeLetterIndex = -1
+              currentOnLaunch(apps[hovered])
+            }
+          }
+        }
+  ) {
     Column(
       modifier =
         Modifier.fillMaxSize()
@@ -278,7 +475,6 @@ internal fun AppDrawerSheet(
         }
       }
       Spacer(Modifier.height(d(8f)))
-      val activeLetter = activeLetterIndex.takeIf { it >= 0 }?.let { indexLetters.getOrNull(it) }
       if (sortedApps.isEmpty()) {
         Box(
           modifier = Modifier.fillMaxWidth().weight(1f),
@@ -291,55 +487,50 @@ internal fun AppDrawerSheet(
             color = glassSubInk(darkMode),
           )
         }
-      } else if (activeLetter != null) {
-        val matchedApps =
-          remember(sortedApps, activeLetter) {
-            sortedApps.filter { letterOf(it.label) == activeLetter }
-          }
-        val letterScrollState = rememberScrollState()
-        Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
-          Text(
-            text = activeLetter.toString(),
-            fontSize = t(28f),
-            fontWeight = FontWeight.Bold,
-            color = glassInk(darkMode).copy(alpha = 0.88f),
-            modifier = Modifier.fillMaxWidth().padding(top = d(10f), bottom = d(6f)),
-            textAlign = TextAlign.Center,
-          )
-          if (matchedApps.isNotEmpty()) {
+      } else {
+        Box(
+          modifier =
+            Modifier.fillMaxWidth().weight(1f).padding(end = d(18f))
+              .onSizeChanged { gridSize = it }
+              .onGloballyPositioned { gridOrigin = it.positionInRoot() },
+        ) {
+          if (activeLetter != null) {
+            if (gridSize.width > 0 && gridSize.height > 0) {
+              MatchedLetterGrid(
+                letter = activeLetter,
+                apps = matchedApps,
+                hoveredIndex = hoveredGridIndex,
+                iconStyleKey = iconStyleKey,
+                iconShapeKey = iconShapeKey,
+                darkMode = darkMode,
+                d = d,
+                t = t,
+                modifier =
+                  Modifier.offset {
+                      IntOffset(matchedLeftPx.roundToInt(), matchedTopPx.roundToInt())
+                    }
+                    .width(matchedW)
+                    .height(matchedH),
+              )
+            }
+          } else {
             AppGridCanvas(
               d = d,
               t = t,
-              apps = matchedApps,
+              apps = sortedApps,
               iconStyleKey = iconStyleKey,
               iconShapeKey = iconShapeKey,
               darkMode = darkMode,
-              scrollState = letterScrollState,
+              scrollState = scrollState,
               onLaunch = onLaunch,
               onLongPress = onLongPress,
-              modifier = Modifier.fillMaxWidth().weight(1f).padding(end = d(18f)),
+              modifier = Modifier.fillMaxSize(),
             )
           }
         }
-      } else {
-        Box(
-          modifier = Modifier.fillMaxWidth().weight(1f).padding(end = d(18f)),
-        ) {
-          AppGridCanvas(
-            d = d,
-            t = t,
-            apps = sortedApps,
-            iconStyleKey = iconStyleKey,
-            iconShapeKey = iconShapeKey,
-            darkMode = darkMode,
-            scrollState = scrollState,
-            onLaunch = onLaunch,
-            onLongPress = onLongPress,
-            modifier = Modifier.fillMaxSize(),
-          )
-        }
       }
     }
+
     if (sortedApps.isNotEmpty()) {
       AlphabetIndex(
         letters = indexLetters,
@@ -347,15 +538,11 @@ internal fun AppDrawerSheet(
         darkMode = darkMode,
         d = d,
         t = t,
-        onActiveChange = { index ->
-          activeLetterIndex = index
-          if (index >= 0) scrollToLetter(index)
-        },
         modifier =
           Modifier.align(Alignment.CenterEnd)
-            .padding(end = d(10f))
-            .width(d(28f))
-            .height(d(430f)),
+            .padding(end = indexEndPadding)
+            .width(indexWidth)
+            .height(indexHeightDp),
       )
     }
   }
@@ -368,7 +555,6 @@ private fun AlphabetIndex(
   darkMode: Boolean,
   d: (Float) -> Dp,
   t: (Float) -> TextUnit,
-  onActiveChange: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val infinite = rememberInfiniteTransition(label = "alphabetWave")
@@ -383,33 +569,7 @@ private fun AlphabetIndex(
   val density = LocalDensity.current
   val activeColor = glassInk(darkMode)
   val waveAmp = with(density) { d(6f).toPx() }
-  Box(
-    modifier =
-      modifier.pointerInput(letters) {
-        awaitEachGesture {
-          val down = awaitFirstDown()
-          fun update(y: Float) {
-            val h = size.height.toFloat().coerceAtLeast(1f)
-            val idx = ((y / h) * letters.size).toInt().coerceIn(0, letters.lastIndex)
-            onActiveChange(idx)
-          }
-          update(down.position.y)
-          var pressed = true
-          while (pressed) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-            if (change == null) {
-              pressed = false
-            } else {
-              update(change.position.y)
-              change.consume()
-              if (!change.pressed) pressed = false
-            }
-          }
-          onActiveChange(-1)
-        }
-      }
-  ) {
+  Box(modifier = modifier) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       val spacing = size.height / letters.size
       letters.forEachIndexed { i, letter ->
@@ -445,6 +605,150 @@ private fun AlphabetIndex(
   }
 }
 
+/** Letter-matched app grid shown in place of the original grid, right-aligned near the index. */
+@Composable
+private fun MatchedLetterGrid(
+  letter: Char,
+  apps: List<AppEntry>,
+  hoveredIndex: Int,
+  iconStyleKey: String,
+  iconShapeKey: String,
+  darkMode: Boolean,
+  d: (Float) -> Dp,
+  t: (Float) -> TextUnit,
+  modifier: Modifier = Modifier,
+) {
+  val density = LocalDensity.current
+  val palette = P
+  val ink = glassInk(darkMode)
+  val textMeasurer = rememberTextMeasurer()
+  val cols = 5
+  val cellW = d(62f)
+  val cellH = d(66f)
+  val gap = d(4f)
+  val headerH = d(30f)
+  val labelSize = t(10f)
+  val labelLayouts =
+    remember(apps, cellW, labelSize, ink, density) {
+      val style =
+        TextStyle(
+          color = ink,
+          fontSize = labelSize,
+          fontWeight = FontWeight.Medium,
+          textAlign = TextAlign.Center,
+        )
+      val maxWidth = with(density) { (cellW - d(2f)).roundToPx() }.coerceAtLeast(1)
+      apps.map { app ->
+        textMeasurer.measure(
+          text = app.label,
+          style = style,
+          overflow = TextOverflow.Ellipsis,
+          softWrap = false,
+          maxLines = 1,
+          constraints = Constraints(maxWidth = maxWidth),
+        )
+      }
+    }
+  Canvas(modifier = modifier) {
+    val cellWPx = cellW.toPx()
+    val cellHPx = cellH.toPx()
+    val gapPx = gap.toPx()
+    val padHPx = d(8f).toPx()
+    val padVPx = d(8f).toPx()
+    val headerPx = headerH.toPx()
+    val letterLayout =
+      textMeasurer.measure(
+        letter.toString(),
+        style =
+          TextStyle(
+            color = ink.copy(alpha = 0.92f),
+            fontSize = t(28f),
+            fontWeight = FontWeight.Bold,
+          ),
+      )
+    drawText(
+      textLayoutResult = letterLayout,
+      topLeft =
+        Offset(
+          (size.width - letterLayout.size.width) / 2f,
+          padVPx + (headerPx - letterLayout.size.height) / 2f,
+        ),
+    )
+    val iconSize = d(42f).toPx()
+    val iconRadius = iconSize / 2f
+    val rounded = iconShapeKey == ICON_SHAPE_ROUNDED
+    val iconCorner = CornerRadius(iconSize * 0.30f)
+    val actionBg = ink.copy(alpha = 0.16f)
+    val actionCorner = CornerRadius(d(16f).toPx())
+    apps.forEachIndexed { index, app ->
+      val row = index / cols
+      val col = cols - 1 - (index % cols)
+      val cellLeft = padHPx + col * (cellWPx + gapPx)
+      val cellTop = padVPx + headerPx + row * (cellHPx + gapPx)
+      if (index == hoveredIndex) {
+        drawRoundRect(
+          color = actionBg,
+          topLeft = Offset(cellLeft, cellTop),
+          size = Size(cellWPx, cellHPx),
+          cornerRadius = actionCorner,
+        )
+      }
+      val cx = cellLeft + cellWPx / 2f
+      val iconLeft = cx - iconRadius
+      val iconTop = cellTop + d(4f).toPx()
+      val iconCenter = Offset(cx, iconTop + iconRadius)
+      val visual = iconVisual(app, iconStyleKey, palette, darkMode)
+      if (visual.monochrome) {
+        if (rounded) {
+          drawRoundRect(
+            color = visual.bg,
+            topLeft = Offset(iconLeft, iconTop),
+            size = Size(iconSize, iconSize),
+            cornerRadius = iconCorner,
+          )
+        } else {
+          drawCircle(color = visual.bg, radius = iconRadius, center = iconCenter)
+        }
+      }
+      val iconClip =
+        Path().apply {
+          if (rounded) {
+            addRoundRect(
+              RoundRect(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize, iconCorner)
+            )
+          } else {
+            addOval(Rect(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize))
+          }
+        }
+      val mono = if (visual.monochrome) app.monochrome else null
+      clipPath(iconClip) {
+        if (mono != null) {
+          drawImage(
+            image = mono,
+            dstOffset = IntOffset(iconLeft.roundToInt(), iconTop.roundToInt()),
+            dstSize = IntSize(iconSize.roundToInt(), iconSize.roundToInt()),
+            filterQuality = FilterQuality.Low,
+            colorFilter = ColorFilter.tint(visual.tint),
+          )
+        } else {
+          drawImage(
+            image = app.icon,
+            dstOffset = IntOffset(iconLeft.roundToInt(), iconTop.roundToInt()),
+            dstSize = IntSize(iconSize.roundToInt(), iconSize.roundToInt()),
+            filterQuality = FilterQuality.Low,
+          )
+        }
+      }
+      val layout = labelLayouts.getOrNull(index) ?: return@forEachIndexed
+      val labelTop = iconTop + iconSize + d(3f).toPx()
+      drawText(
+        textLayoutResult = layout,
+        topLeft = Offset(cellLeft + (cellWPx - layout.size.width) / 2f, labelTop),
+      )
+    }
+  }
+}
+
 /**
  * Draws the whole app grid in a single [Canvas] instead of ~30 composable tiles.
  * This removes per-tile composition / semantics / ripple overhead on the first frame,
@@ -461,6 +765,7 @@ private fun AppGridCanvas(
   scrollState: ScrollState,
   onLaunch: (AppEntry) -> Unit,
   onLongPress: (AppEntry) -> Unit,
+  highlightedIndex: Int = -1,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -558,7 +863,7 @@ private fun AppGridCanvas(
         val left = col * (cw + gapPx)
         val top = topPad + row * rowStep
 
-        if (pressedIndex == index) {
+        if (pressedIndex == index || highlightedIndex == index) {
           drawRoundRect(
             color = actionBg,
             topLeft = Offset(left, top),
