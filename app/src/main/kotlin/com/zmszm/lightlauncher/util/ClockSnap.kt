@@ -5,6 +5,12 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
 import kotlin.math.max
 
+/** Vertical gap kept between the status bar and the top of the clock block. */
+internal const val CLOCK_STATUS_BAR_GAP_DP = 16f
+
+/** Default top offset of the clock block below the status bar. */
+internal const val CLOCK_DEFAULT_TOP_DP = 30f
+
 internal fun snapClockOffset(
   current: Offset,
   clockSize: IntSize,
@@ -20,18 +26,18 @@ internal fun snapClockOffset(
   if (clockSize.width == 0 || clockSize.height == 0) return current
   val unit = screenScale * density
   val defaultLeft = if (centered) (screenWpx - clockSize.width) / 2f else 28f * unit
-  val defaultTop = statusTopPx + 30f * unit
+  val defaultTop = statusTopPx + CLOCK_DEFAULT_TOP_DP * unit
   val curLeft = defaultLeft + if (centered) 0f else current.x * unit
   val curTop = defaultTop + current.y * unit
   val marginPx = 28f * unit
-  val usableTop = statusTopPx
+  val usableTop = statusTopPx + CLOCK_STATUS_BAR_GAP_DP * unit
   val usableBottom = max(usableTop + 1f, screenHpx - navBottomPx - (98f + dockReserveDp) * unit)
   val band = (usableBottom - usableTop) / 5f
   val centerY = curTop + clockSize.height / 2f
   val row = ((centerY - usableTop) / band).toInt().coerceIn(0, 4)
   val targetTop =
     (usableTop + band * (row + 0.5f) - clockSize.height / 2f)
-      .coerceIn(statusTopPx, max(statusTopPx, usableBottom - clockSize.height))
+      .coerceIn(usableTop, max(usableTop, usableBottom - clockSize.height))
   val targetLeft =
     if (centered) {
       defaultLeft

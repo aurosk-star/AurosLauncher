@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import com.zmszm.lightlauncher.config.P
 import com.zmszm.lightlauncher.data.WeatherInfo
+import com.zmszm.lightlauncher.util.CLOCK_DEFAULT_TOP_DP
+import com.zmszm.lightlauncher.util.CLOCK_STATUS_BAR_GAP_DP
 import com.zmszm.lightlauncher.util.snapClockOffset
 import kotlin.math.max
 
@@ -110,8 +112,11 @@ internal fun HomeClockBlock(
     modifier =
       modifier
         .padding(top = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding())
-        .padding(start = if (centered) d(0f) else d(28f), top = d(30f))
-        .offset(x = if (centered) d(0f) else d(offset.x), y = d(offset.y))
+        .padding(start = if (centered) d(0f) else d(28f), top = d(CLOCK_DEFAULT_TOP_DP))
+        .offset(
+          x = if (centered) d(0f) else d(offset.x),
+          y = d(offset.y.coerceAtLeast(CLOCK_STATUS_BAR_GAP_DP - CLOCK_DEFAULT_TOP_DP)),
+        )
         .onSizeChanged { blockSize = it }
         .onGloballyPositioned { onBoundsChange(it.boundsInRoot()) }
         .pointerInput(blockSize, screenWpx, screenHpx, screenScale, centered) {
@@ -127,18 +132,19 @@ internal fun HomeClockBlock(
               change.consume()
               val unit = screenScale * density.density
               val defaultLeft = if (centered) (screenWpx - blockSize.width) / 2f else 28f * unit
-              val defaultTop = statusTopPx + 30f * unit
+              val defaultTop = statusTopPx + CLOCK_DEFAULT_TOP_DP * unit
               val cur =
                 Offset(
                   defaultLeft + if (centered) 0f else dragOffset.x * unit,
                   defaultTop + dragOffset.y * unit,
                 )
               val maxX = max(0f, screenWpx - blockSize.width)
+              val minTop = statusTopPx + CLOCK_STATUS_BAR_GAP_DP * unit
               val maxY =
-                max(statusTopPx, screenHpx - navBottomPx - dockReserveDp * unit - blockSize.height)
+                max(minTop, screenHpx - navBottomPx - dockReserveDp * unit - blockSize.height)
               val nx =
                 if (centered) defaultLeft else (cur.x + dragAmount.x).coerceIn(0f, maxX)
-              val ny = (cur.y + dragAmount.y).coerceIn(statusTopPx, maxY)
+              val ny = (cur.y + dragAmount.y).coerceIn(minTop, maxY)
               val next =
                 Offset(
                   if (centered) 0f else (nx - defaultLeft) / unit,

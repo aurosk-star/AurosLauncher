@@ -9,7 +9,7 @@
 Auros Launcher 是一款基于 Android 原生开发的启动器应用，采用 Material 3 设计语言与液态玻璃视觉效果，将时钟、天气、音乐控制与应用入口整合在简洁的主屏幕中。
 
 > [!NOTE]
-> 当前版本为 0.0.1，功能与交互可能随版本更新继续调整。应用需要 Android 12 及以上系统。
+> 当前版本为 0.0.2，功能与交互可能随版本更新继续调整。应用需要 Android 12 及以上系统。
 
 ## 界面预览
 
@@ -210,5 +210,5 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | --- | --- |
 | 应用名称 | Auros Launcher |
 | 应用包名 | `com.zmszm.lightlauncher` |
-| 当前版本 | 0.0.1 |
+| 当前版本 | 0.0.2 |
 | 系统要求 | Android 12 及以上 |

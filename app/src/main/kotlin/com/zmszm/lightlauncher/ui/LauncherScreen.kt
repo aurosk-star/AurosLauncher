@@ -139,6 +139,8 @@ import com.zmszm.lightlauncher.ui.components.NotificationStack
 import com.zmszm.lightlauncher.ui.components.glassParamsFor
 import com.zmszm.lightlauncher.ui.components.SettingsSheet
 import com.zmszm.lightlauncher.ui.components.ThemeEditorScreen
+import com.zmszm.lightlauncher.util.CLOCK_DEFAULT_TOP_DP
+import com.zmszm.lightlauncher.util.CLOCK_STATUS_BAR_GAP_DP
 import com.zmszm.lightlauncher.util.isDefaultHome
 import com.zmszm.lightlauncher.util.isRemovableApp
 import com.zmszm.lightlauncher.util.launchApp
@@ -194,7 +196,13 @@ internal fun LauncherScreen(
   var iconPackKey by remember { mutableStateOf(initialTheme.iconPackKey) }
   var iconPacks by remember { mutableStateOf<List<IconPackInfo>>(emptyList()) }
   var clockOffset by remember {
-    mutableStateOf(Offset(prefs.getFloat("pos_clock_x", 0f), prefs.getFloat("pos_clock_y", 0f)))
+    mutableStateOf(
+      Offset(
+        prefs.getFloat("pos_clock_x", 0f),
+        prefs.getFloat("pos_clock_y", 0f)
+          .coerceAtLeast(CLOCK_STATUS_BAR_GAP_DP - CLOCK_DEFAULT_TOP_DP),
+      )
+    )
   }
   var clockCentered by remember { mutableStateOf(initialTheme.clockCentered) }
   var draggingComponent by remember { mutableStateOf(false) }
