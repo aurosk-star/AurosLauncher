@@ -16,31 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import com.zmszm.lightlauncher.config.ICON_SHAPE_ROUNDED
 import com.zmszm.lightlauncher.config.P
 import com.zmszm.lightlauncher.config.glassInk
 import com.zmszm.lightlauncher.model.AppEntry
-import kotlin.math.roundToInt
 
 /**
  * Draws the whole app grid in a single [Canvas] instead of ~30 composable tiles.
@@ -77,25 +63,14 @@ internal fun AppGridCanvas(
   val actionBg = ink.copy(alpha = 0.10f)
   val textMeasurer = rememberTextMeasurer()
   val labelLayouts =
-    remember(apps, cellWidth, labelSize, ink, density) {
-      val style =
-        TextStyle(
-          color = ink,
-          fontSize = labelSize,
-          fontWeight = FontWeight.Medium,
-          textAlign = TextAlign.Center,
-        )
-      val maxWidth = with(density) { cellWidth.roundToPx() }.coerceAtLeast(1)
-      apps.map { app ->
-        textMeasurer.measure(
-          text = app.label,
-          style = style,
-          overflow = TextOverflow.Ellipsis,
-          softWrap = false,
-          maxLines = 1,
-          constraints = Constraints(maxWidth = maxWidth),
-        )
-      }
+    remember(apps, cellWidth, labelSize, ink) {
+      measureAppLabels(
+        apps = apps,
+        textMeasurer = textMeasurer,
+        color = ink,
+        fontSize = labelSize,
+        maxWidthPx = with(density) { cellWidth.roundToPx() },
+      )
     }
 
   var pressedIndex by remember { mutableIntStateOf(-1) }
@@ -167,55 +142,16 @@ internal fun AppGridCanvas(
         val cx = left + cw / 2f
         val iconLeft = cx - iconRadius
         val iconTop = top + tilePad
-        val iconCenter = Offset(cx, iconTop + iconRadius)
         val rounded = iconShapeKey == ICON_SHAPE_ROUNDED
-        val iconCorner = CornerRadius(iconSize * 0.30f)
         val visual = iconVisual(app, iconStyleKey, palette, darkMode)
-
-        // Only monochrome / Anycons icons need a tinted tile behind the glyph;
-        // full-color icons render with no background at all.
-        if (visual.monochrome) {
-          if (rounded) {
-            drawRoundRect(
-              color = visual.bg,
-              topLeft = Offset(iconLeft, iconTop),
-              size = Size(iconSize, iconSize),
-              cornerRadius = iconCorner,
-            )
-          } else {
-            drawCircle(color = visual.bg, radius = iconRadius, center = iconCenter)
-          }
-        }
-
-        val iconClip =
-          Path().apply {
-            if (rounded) {
-              addRoundRect(
-                RoundRect(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize, iconCorner)
-              )
-            } else {
-              addOval(Rect(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize))
-            }
-          }
-        val mono = if (visual.monochrome) app.monochrome else null
-        clipPath(iconClip) {
-          if (mono != null) {
-            drawImage(
-              image = mono,
-              dstOffset = IntOffset(iconLeft.roundToInt(), iconTop.roundToInt()),
-              dstSize = IntSize(iconSize.roundToInt(), iconSize.roundToInt()),
-              filterQuality = FilterQuality.Low,
-              colorFilter = ColorFilter.tint(visual.tint),
-            )
-          } else {
-            drawImage(
-              image = app.icon,
-              dstOffset = IntOffset(iconLeft.roundToInt(), iconTop.roundToInt()),
-              dstSize = IntSize(iconSize.roundToInt(), iconSize.roundToInt()),
-              filterQuality = FilterQuality.Low,
-            )
-          }
-        }
+        drawAppIcon(
+          app = app,
+          visual = visual,
+          rounded = rounded,
+          left = iconLeft,
+          top = iconTop,
+          size = iconSize,
+        )
         val layout = labelLayouts[index]
         val labelTop = iconTop + iconSize + labelGap
         val labelLeft = left + (cw - layout.size.width) / 2f

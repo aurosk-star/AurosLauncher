@@ -37,13 +37,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -73,7 +71,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -81,8 +78,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -99,6 +94,7 @@ import com.zmszm.lightlauncher.data.IconPackInfo
 import com.zmszm.lightlauncher.data.NotificationRepository
 import com.zmszm.lightlauncher.data.discoverIconPacks
 import com.zmszm.lightlauncher.data.loadApps
+import com.zmszm.lightlauncher.data.putPref
 import com.zmszm.lightlauncher.data.readThemePrefs
 import com.zmszm.lightlauncher.util.openSystemWallpaperPicker
 import com.zmszm.lightlauncher.config.DarkPalette
@@ -110,7 +106,6 @@ import com.zmszm.lightlauncher.config.MODE_NATIVE
 import com.zmszm.lightlauncher.config.THEME_MODE_DARK
 import com.zmszm.lightlauncher.config.THEME_MODE_LIGHT
 import com.zmszm.lightlauncher.config.THEME_MODE_SYSTEM
-import com.zmszm.lightlauncher.config.P
 import com.zmszm.lightlauncher.data.hasWallpaperPermission
 import com.zmszm.lightlauncher.data.loadCustomFontFamily
 import com.zmszm.lightlauncher.data.hasLocationPermission
@@ -273,6 +268,13 @@ internal fun LauncherScreen(
   // the solid fallback follows the regular light/dark theme palette.
   val glassDark = glassMaterial != null || darkMode
 
+  /** Activity-result launchers throw when the target picker is missing; ignore those failures. */
+  fun launchSafely(launch: () -> Unit) {
+    try {
+      launch()
+    } catch (_: Exception) {}
+  }
+
   val requestDefaultLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
       isDefault = isDefaultHome(context)
@@ -296,9 +298,7 @@ internal fun LauncherScreen(
       // Android 13+ wallpapers pixels need legacy storage permission on some ROMs; ask separately
       // after the media dialog so the photos prompt is not affected.
       if (needsLegacyStoragePermission(context)) {
-        try {
-          requestLegacyStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
-        } catch (_: Exception) {}
+        launchSafely { requestLegacyStoragePermission.launch(LEGACY_STORAGE_PERMISSION) }
       }
     }
 
@@ -462,7 +462,7 @@ internal fun LauncherScreen(
   BackHandler(enabled = guideOpen) {
     // The guide cannot be dismissed until every permission step is granted.
     if (canReadWallpaper && canLocate && notificationAccess && postNotificationsGranted) {
-      prefs.edit().putBoolean("perm_guide_seen", true).apply()
+      prefs.putPref("perm_guide_seen", true)
       guideOpen = false
     }
   }
@@ -486,17 +486,15 @@ internal fun LauncherScreen(
 
   fun selectWallpaperMode(mode: String) {
     wallpaperMode = mode
-    prefs.edit().putString("wallpaper_mode", mode).apply()
+    prefs.putPref("wallpaper_mode", mode)
     if (mode == MODE_NATIVE && !canReadWallpaper) {
-      try {
-        requestWallpaperPermission.launch(wallpaperPermissions())
-      } catch (_: Exception) {}
+      launchSafely { requestWallpaperPermission.launch(wallpaperPermissions()) }
     }
   }
 
   fun selectGlassStyle(key: String) {
     glassStyleKey = key
-    prefs.edit().putString("glass_style", key).apply()
+    prefs.putPref("glass_style", key)
   }
 
   fun selectAmbientTheme(key: String) {
@@ -509,14 +507,14 @@ internal fun LauncherScreen(
 
   fun selectIconStyle(key: String) {
     iconStyleKey = key
-    prefs.edit().putString("icon_style", key).apply()
+    prefs.putPref("icon_style", key)
     // Monochrome layers are only decoded for mono/Anycons styles; reload when the style changes.
     refreshTick++
   }
 
   fun selectIconShape(key: String) {
     iconShapeKey = key
-    prefs.edit().putString("icon_shape", key).apply()
+    prefs.putPref("icon_shape", key)
   }
 
   val nativeActive = wallpaperMode == MODE_NATIVE
@@ -528,34 +526,14 @@ internal fun LauncherScreen(
       (wallpaperMode == MODE_CUSTOM && wallpaper.customWallpaper?.dark == true)
 
   // Status bar: dark icons on light surfaces; hide on home when the option is enabled.
-  val view = LocalView.current
-  val homeChromeVisible = sheetPage == 1 || editorOpen || settingsOpen || guideOpen
-  DisposableEffect(wallpaperDark, darkMode, sheetPage, hideStatusBar, editorOpen, settingsOpen, guideOpen, view) {
-    val window = (view.context as? Activity)?.window
-    val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-    val applyBars = {
-      if (controller != null) {
-        val lightBars =
-          if (sheetPage == 1) {
-            if (glassMaterial != null) !wallpaperDark else !darkMode
-          } else {
-            !wallpaperDark
-          }
-        if (hideStatusBar && !homeChromeVisible) {
-          controller.hide(WindowInsetsCompat.Type.statusBars())
-        } else {
-          controller.show(WindowInsetsCompat.Type.statusBars())
-        }
-        controller.isAppearanceLightStatusBars = lightBars
-        controller.isAppearanceLightNavigationBars = lightBars
-      }
-    }
-    applyBars()
-    // Re-apply once the settings dialog window has finished dismissing and focus is back on home.
-    val delayed = Runnable { applyBars() }
-    view.postDelayed(delayed, 220)
-    onDispose { view.removeCallbacks(delayed) }
-  }
+  HomeSystemBars(
+    drawerOpen = sheetPage == 1,
+    overlayOpen = editorOpen || settingsOpen || guideOpen,
+    glassActive = glassMaterial != null,
+    hideStatusBar = hideStatusBar,
+    wallpaperDark = wallpaperDark,
+    darkMode = darkMode,
+  )
 
   val baseTextStyle = LocalTextStyle.current
   CompositionLocalProvider(
@@ -748,9 +726,7 @@ internal fun LauncherScreen(
         onWeatherClick = {
           if (weather == null) {
             if (!canLocate) {
-              try {
-                requestLocationPermission.launch(locationPermission())
-              } catch (_: Exception) {}
+              launchSafely { requestLocationPermission.launch(locationPermission()) }
             } else {
               weatherTick++
             }
@@ -943,7 +919,7 @@ internal fun LauncherScreen(
           onSelectIconStyle = ::selectIconStyle,
           onSelectIconShape = ::selectIconShape,
           onSelectIconPack = { key ->
-            prefs.edit().putString("icon_pack", key).apply()
+            prefs.putPref("icon_pack", key)
             iconPackKey = key
             refreshTick++
           },
@@ -951,7 +927,7 @@ internal fun LauncherScreen(
           onSelectWallpaperMode = ::selectWallpaperMode,
           onCustomWallpaperSaved = {
             wallpaperMode = MODE_CUSTOM
-            prefs.edit().putString("wallpaper_mode", MODE_CUSTOM).apply()
+            prefs.putPref("wallpaper_mode", MODE_CUSTOM)
             wallpaperTick++
           },
           onCustomIconSaved = { refreshTick++ },
@@ -1004,27 +980,27 @@ internal fun LauncherScreen(
               enabled = notificationsEnabled,
               onEnabledChange = { value ->
                 notificationsEnabled = value
-                prefs.edit().putBoolean("notif_home_enabled", value).apply()
+                prefs.putPref("notif_home_enabled", value)
               },
               dockBadgesEnabled = dockBadgesEnabled,
               onDockBadgesEnabledChange = { value ->
                 dockBadgesEnabled = value
-                prefs.edit().putBoolean("notif_dock_badge", value).apply()
+                prefs.putPref("notif_dock_badge", value)
               },
               hideOngoing = hideOngoingNotifications,
               onHideOngoingChange = { value ->
                 hideOngoingNotifications = value
-                prefs.edit().putBoolean("notif_hide_ongoing", value).apply()
+                prefs.putPref("notif_hide_ongoing", value)
               },
               privacy = privacyNotifications,
               onPrivacyChange = { value ->
                 privacyNotifications = value
-                prefs.edit().putBoolean("notif_privacy", value).apply()
+                prefs.putPref("notif_privacy", value)
               },
               showSilent = showSilentNotifications,
               onShowSilentChange = { value ->
                 showSilentNotifications = value
-                prefs.edit().putBoolean("notif_show_silent", value).apply()
+                prefs.putPref("notif_show_silent", value)
               },
             ),
           clockCentered = clockCentered,
@@ -1040,7 +1016,7 @@ internal fun LauncherScreen(
           hideStatusBar = hideStatusBar,
           onHideStatusBarChange = { value ->
             hideStatusBar = value
-            prefs.edit().putBoolean("hide_status_bar", value).apply()
+            prefs.putPref("hide_status_bar", value)
           },
         )
       }
@@ -1057,28 +1033,24 @@ internal fun LauncherScreen(
           postNotificationsGranted = postNotificationsGranted,
           notificationBadgesEnabled = notificationBadgesEnabled,
           onRequestWallpaper = {
-            try {
-              requestWallpaperPermission.launch(wallpaperPermissions())
-            } catch (_: Exception) {}
+            launchSafely { requestWallpaperPermission.launch(wallpaperPermissions()) }
           },
           onOpenAllFilesAccess = { openAllFilesAccessSettings(context) },
           onRequestLocation = {
-            try {
-              requestLocationPermission.launch(locationPermission())
-            } catch (_: Exception) {}
+            launchSafely { requestLocationPermission.launch(locationPermission()) }
           },
           onRequestPostNotifications = {
             if (Build.VERSION.SDK_INT >= 33) {
-              try {
+              launchSafely {
                 requestPostNotificationsPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-              } catch (_: Exception) {}
+              }
             }
           },
           onOpenNotificationAccess = { MusicRepository.openAccessSettings(context) },
           onOpenAppNotificationSettings = { openAppNotificationSettings(context) },
           onFinish = {
             if (canReadWallpaper && canLocate && notificationAccess && postNotificationsGranted) {
-              prefs.edit().putBoolean("perm_guide_seen", true).apply()
+              prefs.putPref("perm_guide_seen", true)
               guideOpen = false
             }
           },

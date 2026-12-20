@@ -183,18 +183,24 @@ internal fun FloatingSheetCard(
           .padding(top = d(10f), bottom = d(18f)),
       horizontalAlignment = Alignment.Start,
     ) {
-      Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-          modifier =
-            Modifier.width(d(42f))
-              .height(d(4f))
-              .clip(RoundedCornerShape(50))
-              .background(P.sheetHandle)
-        )
-      }
+      SheetDragHandle(d = d, color = P.sheetHandle)
       Spacer(Modifier.height(d(12f)))
       content()
     }
+  }
+}
+
+/** Small rounded grab bar shown at the top of sheet surfaces. */
+@Composable
+internal fun SheetDragHandle(d: (Float) -> Dp, color: Color) {
+  Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Box(
+      modifier =
+        Modifier.width(d(42f))
+          .height(d(4f))
+          .clip(RoundedCornerShape(50))
+          .background(color)
+    )
   }
 }
 

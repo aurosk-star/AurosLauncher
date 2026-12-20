@@ -303,15 +303,7 @@ internal fun AppDrawerSheet(
             )
           }
       ) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-          Box(
-            modifier =
-              Modifier.width(d(42f))
-                .height(d(4f))
-                .clip(RoundedCornerShape(50))
-                .background(glassInk(darkMode).copy(alpha = 0.32f))
-          )
-        }
+        SheetDragHandle(d = d, color = glassInk(darkMode).copy(alpha = 0.32f))
         Spacer(Modifier.height(d(14f)))
         SearchField(
           query = query,

@@ -6,31 +6,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import com.zmszm.lightlauncher.config.ICON_SHAPE_ROUNDED
 import com.zmszm.lightlauncher.config.P
 import com.zmszm.lightlauncher.config.glassInk
 import com.zmszm.lightlauncher.model.AppEntry
-import kotlin.math.roundToInt
 
 /**
  * Geometry of the letter-matched app panel (5 right-aligned columns under a big letter header).
@@ -109,24 +97,13 @@ internal fun MatchedLetterGrid(
   val density = LocalDensity.current
   val labelLayouts =
     remember(apps, metrics.cellW, labelSize, ink) {
-      val style =
-        TextStyle(
-          color = ink,
-          fontSize = labelSize,
-          fontWeight = FontWeight.Medium,
-          textAlign = TextAlign.Center,
-        )
-      val maxWidth = with(density) { (metrics.cellW - d(2f)).roundToPx() }.coerceAtLeast(1)
-      apps.map { app ->
-        textMeasurer.measure(
-          text = app.label,
-          style = style,
-          overflow = TextOverflow.Ellipsis,
-          softWrap = false,
-          maxLines = 1,
-          constraints = Constraints(maxWidth = maxWidth),
-        )
-      }
+      measureAppLabels(
+        apps = apps,
+        textMeasurer = textMeasurer,
+        color = ink,
+        fontSize = labelSize,
+        maxWidthPx = with(density) { (metrics.cellW - d(2f)).roundToPx() },
+      )
     }
   Canvas(modifier = modifier) {
     val letterLayout =
@@ -169,49 +146,15 @@ internal fun MatchedLetterGrid(
       val cx = cellLeft + metrics.cellWPx / 2f
       val iconLeft = cx - iconRadius
       val iconTop = cellTop + d(4f).toPx()
-      val iconCenter = Offset(cx, iconTop + iconRadius)
       val visual = iconVisual(app, iconStyleKey, palette, darkMode)
-      if (visual.monochrome) {
-        if (rounded) {
-          drawRoundRect(
-            color = visual.bg,
-            topLeft = Offset(iconLeft, iconTop),
-            size = Size(iconSize, iconSize),
-            cornerRadius = iconCorner,
-          )
-        } else {
-          drawCircle(color = visual.bg, radius = iconRadius, center = iconCenter)
-        }
-      }
-      val iconClip =
-        Path().apply {
-          if (rounded) {
-            addRoundRect(
-              RoundRect(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize, iconCorner)
-            )
-          } else {
-            addOval(Rect(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize))
-          }
-        }
-      val mono = if (visual.monochrome) app.monochrome else null
-      clipPath(iconClip) {
-        if (mono != null) {
-          drawImage(
-            image = mono,
-            dstOffset = IntOffset(iconLeft.roundToInt(), iconTop.roundToInt()),
-            dstSize = IntSize(iconSize.roundToInt(), iconSize.roundToInt()),
-            filterQuality = FilterQuality.Low,
-            colorFilter = ColorFilter.tint(visual.tint),
-          )
-        } else {
-          drawImage(
-            image = app.icon,
-            dstOffset = IntOffset(iconLeft.roundToInt(), iconTop.roundToInt()),
-            dstSize = IntSize(iconSize.roundToInt(), iconSize.roundToInt()),
-            filterQuality = FilterQuality.Low,
-          )
-        }
-      }
+      drawAppIcon(
+        app = app,
+        visual = visual,
+        rounded = rounded,
+        left = iconLeft,
+        top = iconTop,
+        size = iconSize,
+      )
       val layout = labelLayouts.getOrNull(index) ?: return@forEachIndexed
       val labelTop = iconTop + iconSize + d(3f).toPx()
       drawText(

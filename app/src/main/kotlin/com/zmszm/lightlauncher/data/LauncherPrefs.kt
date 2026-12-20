@@ -26,3 +26,12 @@ internal fun readThemePrefs(prefs: SharedPreferences): ThemePrefs =
     iconPackKey = prefs.getString("icon_pack", ICON_SOURCE_SYSTEM) ?: ICON_SOURCE_SYSTEM,
     clockCentered = prefs.getBoolean("clock_center", false),
   )
+
+/** Single-key preference writes; keeps the launcher screen free of editor boilerplate. */
+internal fun SharedPreferences.putPref(key: String, value: Boolean) {
+  edit().putBoolean(key, value).apply()
+}
+
+internal fun SharedPreferences.putPref(key: String, value: String) {
+  edit().putString(key, value).apply()
+}
