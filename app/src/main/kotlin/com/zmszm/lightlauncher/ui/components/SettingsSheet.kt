@@ -22,6 +22,10 @@ internal data class DockSettingsState(
   val onDockIconChange: (String, String) -> Unit = { _, _ -> },
   val aiPackage: String? = null,
   val onAiPackageChange: (String?) -> Unit = {},
+  val aiVisible: Boolean = true,
+  val onAiVisibleChange: (Boolean) -> Unit = {},
+  val aiIcon: String? = null,
+  val onAiIconChange: (String) -> Unit = {},
   val startAiPicker: Boolean = false,
   val onAiPickerConsumed: () -> Unit = {},
 )

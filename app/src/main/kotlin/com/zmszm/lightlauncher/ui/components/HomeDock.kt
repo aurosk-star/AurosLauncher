@@ -42,9 +42,10 @@ private val DockInkOnLight = Color(0xFF17181C)
 private val DockInkOnDark = Color(0xFFF6F1F6)
 
 /**
- * Minimal monochrome dock: no capsule/container, five 24dp line icons (4 apps + AI star)
- * evenly spaced across the bottom with a 48dp touch target each. Icons adapt to the wallpaper
- * (dark ink on light wallpaper, light ink on dark wallpaper); the AI star stays brand pink.
+ * Minimal monochrome dock: no capsule/container, 24dp line icons evenly spaced across the bottom
+ * with a 48dp touch target each. Icons adapt to the wallpaper (dark ink on light wallpaper, light
+ * ink on dark wallpaper); the optional AI entry keeps the brand pink accent and a customisable
+ * Lucide glyph.
  */
 @Composable
 internal fun HomeDock(
@@ -56,6 +57,8 @@ internal fun HomeDock(
   onLongClick: (AppEntry) -> Unit,
   onAiClick: () -> Unit,
   onAiLongClick: () -> Unit,
+  showAiButton: Boolean = true,
+  aiIconKey: String = "sparkles",
   notificationCounts: Map<String, Int> = emptyMap(),
   showNotificationBadges: Boolean = true,
   modifier: Modifier = Modifier,
@@ -90,44 +93,46 @@ internal fun HomeDock(
       }
     }
 
-    val aiInteraction = remember { MutableInteractionSource() }
-    val aiPressed by aiInteraction.collectIsPressedAsState()
-    val aiScale by
-      animateFloatAsState(
-        targetValue = if (aiPressed) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-        label = "dockAiScale",
-      )
-    val aiHighlight by
-      animateFloatAsState(
-        targetValue = if (aiPressed) 0.12f else 0f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-        label = "dockAiHighlight",
-      )
-    Box(
-      modifier =
-        Modifier.size(d(48f))
-          .graphicsLayer {
-            scaleX = aiScale
-            scaleY = aiScale
-          }
-          .clip(CircleShape)
-          .background(iconColor.copy(alpha = aiHighlight))
-          .combinedClickable(
-            interactionSource = aiInteraction,
-            indication = null,
-            onClick = onAiClick,
-            onLongClick = onAiLongClick,
-          )
-          .semantics { contentDescription = "AI" },
-      contentAlignment = Alignment.Center,
-    ) {
-      LucideIcon(
-        name = "sparkles",
-        tint = DockBrandPink,
-        modifier = Modifier.size(d(24f)),
-        stroke = 1.7f,
-      )
+    if (showAiButton) {
+      val aiInteraction = remember { MutableInteractionSource() }
+      val aiPressed by aiInteraction.collectIsPressedAsState()
+      val aiScale by
+        animateFloatAsState(
+          targetValue = if (aiPressed) 0.92f else 1f,
+          animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+          label = "dockAiScale",
+        )
+      val aiHighlight by
+        animateFloatAsState(
+          targetValue = if (aiPressed) 0.12f else 0f,
+          animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+          label = "dockAiHighlight",
+        )
+      Box(
+        modifier =
+          Modifier.size(d(48f))
+            .graphicsLayer {
+              scaleX = aiScale
+              scaleY = aiScale
+            }
+            .clip(CircleShape)
+            .background(iconColor.copy(alpha = aiHighlight))
+            .combinedClickable(
+              interactionSource = aiInteraction,
+              indication = null,
+              onClick = onAiClick,
+              onLongClick = onAiLongClick,
+            )
+            .semantics { contentDescription = "AI" },
+        contentAlignment = Alignment.Center,
+      ) {
+        LucideIcon(
+          name = aiIconKey,
+          tint = DockBrandPink,
+          modifier = Modifier.size(d(24f)),
+          stroke = 1.7f,
+        )
+      }
     }
   }
 }

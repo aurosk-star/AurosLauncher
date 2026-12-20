@@ -28,6 +28,10 @@ internal class DockState(
     private set
   var aiPackage by mutableStateOf(prefs.getString("dock_ai_package", "")?.takeIf { it.isNotBlank() })
     private set
+  var aiVisible by mutableStateOf(prefs.getBoolean("dock_ai_visible", true))
+    private set
+  var aiIcon by mutableStateOf(prefs.getString("dock_ai_icon", "")?.takeIf { it.isNotBlank() })
+    private set
   var apps by mutableStateOf<List<AppEntry>>(emptyList())
     private set
   private var configured = prefs.contains("dock_packages")
@@ -66,6 +70,16 @@ internal class DockState(
   fun updateAiPackage(pkg: String?) {
     aiPackage = pkg
     prefs.edit().putString("dock_ai_package", pkg ?: "").apply()
+  }
+
+  fun updateAiVisible(visible: Boolean) {
+    aiVisible = visible
+    prefs.edit().putBoolean("dock_ai_visible", visible).apply()
+  }
+
+  fun updateAiIcon(iconKey: String) {
+    aiIcon = iconKey
+    prefs.edit().putString("dock_ai_icon", iconKey).apply()
   }
 
   /** Initialise the dock with common apps on first run and drop uninstalled apps. */

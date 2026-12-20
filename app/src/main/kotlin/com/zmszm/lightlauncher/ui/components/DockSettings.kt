@@ -63,6 +63,10 @@ internal fun DockConfigSection(
   val onDockIconChange = state.onDockIconChange
   val aiPackage = state.aiPackage
   val onAiPackageChange = state.onAiPackageChange
+  val aiVisible = state.aiVisible
+  val onAiVisibleChange = state.onAiVisibleChange
+  val aiIcon = state.aiIcon
+  val onAiIconChange = state.onAiIconChange
   val startAiPicker = state.startAiPicker
   val onAiPickerConsumed = state.onAiPickerConsumed
   val context = LocalContext.current
@@ -161,7 +165,16 @@ internal fun DockConfigSection(
     )
 
     Spacer(Modifier.height(d(14f)))
-    Text(text = "AI 入口（最右侧固定）", fontSize = t(11.5f), fontWeight = FontWeight.SemiBold, color = P.subInk)
+    Text(text = "AI 入口（首屏最右侧）", fontSize = t(11.5f), fontWeight = FontWeight.SemiBold, color = P.subInk)
+    Spacer(Modifier.height(d(8f)))
+    ToggleRow(
+      d = d,
+      t = t,
+      title = "显示 AI 按钮",
+      subtitle = "在首屏导航右侧显示 AI 入口按钮，图标与打开的应用均可更换；关闭后仅保留导航应用",
+      checked = aiVisible,
+      onToggle = { onAiVisibleChange(!aiVisible) },
+    )
     Spacer(Modifier.height(d(8f)))
     val aiShape = RoundedCornerShape(d(16f))
     Row(
@@ -182,7 +195,12 @@ internal fun DockConfigSection(
             .border(1.dp, P.optionBorder, CircleShape),
         contentAlignment = Alignment.Center,
       ) {
-        LucideIcon(name = "sparkles", tint = P.ink, modifier = Modifier.size(d(20f)), stroke = 1.6f)
+        LucideIcon(
+          name = aiIcon ?: "sparkles",
+          tint = P.ink,
+          modifier = Modifier.size(d(20f)),
+          stroke = 1.6f,
+        )
       }
       Spacer(Modifier.width(d(12f)))
       Column(modifier = Modifier.weight(1f)) {
@@ -241,7 +259,7 @@ internal fun DockConfigSection(
       clearLabel = "清除 AI 应用",
       apps = apps,
       currentPackage = aiPackage,
-      currentIconKey = null,
+      currentIconKey = aiIcon ?: "sparkles",
       onDismiss = { aiPickerOpen = false },
       onClear = {
         onAiPackageChange(null)
@@ -251,7 +269,7 @@ internal fun DockConfigSection(
         onAiPackageChange(pkg)
         aiPickerOpen = false
       },
-      onPickIcon = null,
+      onPickIcon = onAiIconChange,
       d = d,
       t = t,
     )
@@ -315,7 +333,7 @@ private fun AppPickerDialog(
         d = d,
         t = t,
       )
-      if (currentPackage != null && onPickIcon != null) {
+      if (onPickIcon != null) {
         Spacer(Modifier.height(d(10f)))
         val iconShape = RoundedCornerShape(d(14f))
         Row(

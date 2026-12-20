@@ -799,6 +799,8 @@ internal fun LauncherScreen(
           haptic.performHapticFeedback(HapticFeedbackType.LongPress)
           settingsOpen = true
         },
+        showAiButton = dock.aiVisible,
+        aiIconKey = dock.aiIcon ?: "sparkles",
         notificationCounts = dockNotificationCounts,
         showNotificationBadges = dockBadgesEnabled,
         modifier =
@@ -972,6 +974,10 @@ internal fun LauncherScreen(
               onDockIconChange = dock::updateIcon,
               aiPackage = dock.aiPackage,
               onAiPackageChange = dock::updateAiPackage,
+              aiVisible = dock.aiVisible,
+              onAiVisibleChange = dock::updateAiVisible,
+              aiIcon = dock.aiIcon,
+              onAiIconChange = dock::updateAiIcon,
               startAiPicker = aiPickerAutoOpen,
               onAiPickerConsumed = { aiPickerAutoOpen = false },
             ),
