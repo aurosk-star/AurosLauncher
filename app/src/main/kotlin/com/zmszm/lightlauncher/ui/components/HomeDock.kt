@@ -37,15 +37,13 @@ import com.zmszm.lightlauncher.model.AppEntry
 
 internal data class DockSlot(val app: AppEntry, val iconKey: String)
 
-private val DockBrandPink = Color(0xFFF2388A)
 private val DockInkOnLight = Color(0xFF17181C)
 private val DockInkOnDark = Color(0xFFF6F1F6)
 
 /**
  * Minimal monochrome dock: no capsule/container, 24dp line icons evenly spaced across the bottom
  * with a 48dp touch target each. Icons adapt to the wallpaper (dark ink on light wallpaper, light
- * ink on dark wallpaper); the optional AI entry keeps the brand pink accent and a customisable
- * Lucide glyph.
+ * ink on dark wallpaper), including the optional AI entry with its customisable Lucide glyph.
  */
 @Composable
 internal fun HomeDock(
@@ -128,7 +126,7 @@ internal fun HomeDock(
       ) {
         LucideIcon(
           name = aiIconKey,
-          tint = DockBrandPink,
+          tint = iconColor,
           modifier = Modifier.size(d(24f)),
           stroke = 1.7f,
         )
