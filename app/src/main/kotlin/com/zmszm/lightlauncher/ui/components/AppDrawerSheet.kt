@@ -214,7 +214,12 @@ internal fun AppDrawerSheet(
                   letterCenterY = letterCenter,
                   gridTopRootPx = gridOrigin.y - rootOrigin.y,
                 )
-              return Offset(gridOrigin.x + offset.x, gridOrigin.y + offset.y)
+              // Pointer positions are local to the sheet root, so convert the window-space grid
+              // origin back into root coordinates before adding the grid-relative panel offset.
+              return Offset(
+                gridOrigin.x - rootOrigin.x + offset.x,
+                gridOrigin.y - rootOrigin.y + offset.y,
+              )
             }
             fun hitMatched(x: Float, y: Float): Int? {
               val metrics = livePanel() ?: return null
